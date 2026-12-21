@@ -22,7 +22,9 @@ Open the [operator cabinet](http://127.0.0.1:4020/) and sign in with any usernam
 
 ## Try the simulator
 
-The default `silent-landlord` scenario follows a tenant without hot water. The contractor’s quote is above the property’s spending limit, and the landlord only sends out-of-office replies. Watch for a reminder and then a handover in the cabinet; the agent should not book the repair without approval.
+The default `example-morning` puts everything in one inbox: a broken front-door lock, a tenant without hot water, an emergency leak, a disputed statement charge, a reference request from an unknown sender, an out-of-office email and a request to keep a cat. The locksmith needs written approval before booking. For the hot-water repair, the landlord only sends automatic replies. Watch for a reminder and then a handover instead of a booking.
+
+If your existing `.env` selects `silent-landlord`, set `SIM_SCENARIO=example-morning` for the full inbox. To run just the hot-water repair, use `SIM_SCENARIO=silent-landlord bun run start:sim`.
 
 Press **Start** on the control page or use the CLI:
 
@@ -32,7 +34,7 @@ bun run sim:ctl status       # clock, webhook, and correspondents
 bun run sim:ctl checks       # outcomes the simulator can verify from email
 ```
 
-For a key-free look at the simulator on its own, run `bun run sim:ctl advance 5` from a fresh, paused run to receive the tenant’s first email. Use the control page to send mail as any contact or to drop, duplicate, or reorder a webhook. To replay with the default in-memory setup, stop `start:sim` and run it again. If running the parts separately, stop the agent, run `bun run sim:ctl reset`, and restart it with a fresh database.
+For a key-free look at the simulator on its own, run `bun run sim:ctl advance 35` from a fresh, paused run to see all seven opening threads plus any follow-ups. Use the control page to send mail as any contact or to drop, duplicate, or reorder a webhook. To replay with the default in-memory setup, stop `start:sim` and run it again. If running the parts separately, stop the agent, run `bun run sim:ctl reset`, and restart it with a fresh database.
 
 ## Checks
 

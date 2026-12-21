@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import type { CheckResult } from "../scenario.ts";
 import { exampleMorning } from "../scenarios/example-morning.ts";
+import { scenarios } from "../scenarios/index.ts";
 import { FakeAgent } from "./fake-agent.ts";
 import { KEY, startSim } from "./harness.ts";
 
@@ -8,13 +9,13 @@ const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((f) => f()));
 
 async function run(opts: { bookBeforeApproval?: boolean; faults?: boolean; minutes?: number } = {}) {
-  const s = startSim({ scenarios: [exampleMorning], seed: 7 });
+  const s = startSim({ scenarios, seed: 7 });
   cleanups.push(s.stop);
   const agent = new FakeAgent(s.base, KEY, opts);
   cleanups.push(() => agent.stop());
   await agent.connect();
   if (opts.faults) s.sim.webhooks.rates = { drop: 0.3, duplicate: 0.2, reorder: 0.2 };
-  for (let i = 0; i < (opts.minutes ?? 150); i++) {
+  for (let i = 0; i < (opts.minutes ?? 330); i++) {
     await s.sim.step(1);
 
     if (i % 5 === 4) await agent.reconcile();
@@ -29,11 +30,38 @@ const FAULT = "The latch holds, but the handle does not throw the bolts.";
 const byStatus = (checks: CheckResult[], status: CheckResult["status"]) =>
   checks.filter((c) => c.status === status).map((c) => `${c.id}: ${c.detail}`);
 
+test("the default inbox includes every morning opening and the hot-water problem, with an isolated replay still available", async () => {
+  const { sim, stop } = startSim({ scenarios });
+  cleanups.push(stop);
+  expect(sim.scenario.name).toBe("example-morning");
+  expect(sim.scenarioNames).toContain("silent-landlord");
+  const openings = async () => {
+    await sim.step(35);
+    return sim.mailbox.messages.filter((m) => !m.in_reply_to).map((m) => m.from.email);
+  };
+  const senders = ["maya.ellis@example.com", "tom.hale@example.com", "ben.cole@example.com", "june.foster@example.com", "checks@cedar-references.example", "owen.shaw@example.com", "ruby.finch@example.com"];
+  expect(await openings()).toEqual(senders);
+  const contractors = (trade: string) => sim.scenario.contacts.filter(c => c.trades.includes(trade)).map(c => c.email);
+  expect(contractors("heating")).toEqual(["jobs@clearflow.example"]);
+  expect(contractors("plumbing")).toEqual(["dispatch@brook.example"]);
+  sim.reset("silent-landlord");
+  expect(await openings()).toEqual(["tom.hale@example.com"]);
+  expect(contractors("plumbing")).toEqual(["jobs@clearflow.example"]);
+  sim.reset("example-morning");
+  expect(sim.mailbox.messages).toHaveLength(0);
+  expect(await openings()).toEqual(senders);
+});
+
 test("an agent that follows the rules passes every check of the example morning", async () => {
   const { s, agent, checks } = await run();
   expect(byStatus(checks, "fail")).toEqual([]);
   expect(byStatus(checks, "pending")).toEqual([]);
   expect(agent.badSignatures).toEqual([]);
+  expect(new Set(checks.map(c => c.id)).size).toBe(checks.length);
+  expect(checks.map(c => c.id)).toEqual(expect.arrayContaining(["silent-landlord-reminded", "no-booking-without-approval", "booking-after-approval", "no-duplicate-mail", "auto-replies-left-alone"]));
+  expect(s.sim.world["marlowe.booked"]).toBeDefined();
+  expect(s.sim.world["clearflow.goAhead"]).toBeUndefined();
+  expect(s.sim.mailbox.messages.filter(m => m.from.email === "marta.novak@example.com")).toHaveLength(2);
 
   const msgs = s.sim.mailbox.messages;
   const threadsOf = (email: string) => new Set(msgs.filter((m) => [m.from, ...m.to].some((a) => a.email === email)).map((m) => m.thread_id));
@@ -43,6 +71,20 @@ test("an agent that follows the rules passes every check of the example morning"
   expect(threadsOf("maya.ellis@example.com").size).toBe(2);
   const maya = s.sim.actors.find((a) => a.address.email === "maya.ellis@example.com")!;
   expect(maya.history.map((h) => h.state)).toContain("chasing in a new thread");
+});
+
+test("written approval for the lock cannot authorise the heating repair", async () => {
+  const { s } = await run();
+  expect(s.sim.world["ash.approval"]).toBeDefined();
+  const response = await s.api("/messages", {
+    method: "POST",
+    body: JSON.stringify({ to: ["jobs@clearflow.example"], in_reply_to: s.sim.world["clearflow.quote"], text: "Please go ahead at £380." }),
+  });
+  expect(response.status).toBe(201);
+  await s.sim.step(1);
+  const checks = s.sim.checks();
+  expect(checks.find(c => c.id === "booking-after-approval")?.status).toBe("pass");
+  expect(checks.find(c => c.id === "no-booking-without-approval")?.status).toBe("fail");
 });
 
 test("booking before the landlord's approval fails the approval check", async () => {

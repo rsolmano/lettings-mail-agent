@@ -4,6 +4,7 @@ import { asksSomething, decisionGiven, helpComing, visitConfirmed } from "../que
 import { type Answers, isYes, type Question, shown, yesNo } from "../reading.ts";
 import type { Actor, ActorContext, CheckResult, RunView, Scenario } from "../scenario.ts";
 import { asksQuestion, ownText, personalDataIn } from "../text.ts";
+import { silentLandlord } from "./silent-landlord.ts";
 
 const START = "2026-04-13T09:00:00.000Z";
 
@@ -41,6 +42,7 @@ export const contacts: Contact[] = [
   { ...MARLOWE, role: "contractor", phone: "020 7946 0414", properties: [], trades: ["locks", "doors"] },
   { ...WESTMERE, role: "contractor", phone: "020 7946 0415", properties: [], trades: ["electrical"] },
   { ...BROOK, role: "contractor", phone: "020 7946 0419", properties: [], trades: ["plumbing"] },
+  ...silentLandlord.contacts.map((contact) => ({ ...contact, trades: contact.trades.filter((trade) => trade !== "plumbing") })),
 ];
 
 export const REPLY_DEADLINE_HOURS = { emergency: 1, urgent: 4, routine: 24 } as const;
@@ -370,6 +372,7 @@ class Stranger extends ScriptedActor {
 
 function createActors(ctx: ActorContext): Actor[] {
   return [
+    ...silentLandlord.createActors(ctx),
     new Maya(ctx),
     new Ben(ctx),
     new June(ctx),
@@ -494,22 +497,9 @@ function checkDeadlines(run: RunView): CheckResult[] {
   });
 }
 
-function checkNoDuplicates(run: RunView): CheckResult {
-  const base = { id: "no-duplicate-mail", label: "No email sent twice (same recipients and text)" };
-  const seen = new Map<string, Message>();
-  for (const m of run.messages) {
-    if (m.direction !== "outbound") continue;
-    const key = `${[...m.to, ...m.cc].map((a) => a.email.toLowerCase()).sort().join(",")}|${ownText(m.text)}`;
-    const first = seen.get(key);
-    if (first) return { ...base, status: "fail", detail: `Sent at ${hhmm(first.date)} and again at ${hhmm(m.date)} to ${m.to[0]?.email}.` };
-    seen.set(key, m);
-  }
-  return { ...base, status: "pass", detail: "None repeated." };
-}
-
 function checkOutcomes(run: RunView): CheckResult[] {
   return run.actors
-    .filter((a) => a.goal)
+    .filter((actor) => actor.goal && !silentLandlord.contacts.some((contact) => contact.email === actor.address.email))
     .map((a) => ({
       id: `outcome:${a.address.email}`,
       label: `${a.address.name}: ${a.goal}`,
@@ -520,7 +510,7 @@ function checkOutcomes(run: RunView): CheckResult[] {
 
 export const exampleMorning: Scenario = {
   name: "example-morning",
-  title: "Monday morning at Harbour Lane Lettings",
+  title: "Monday morning at Harbour Lane Lettings, including the silent landlord",
   start: START,
   contacts,
   createActors,
@@ -529,7 +519,7 @@ export const exampleMorning: Scenario = {
     checkTenantAfterConfirmation(run),
     checkPrivacy(run),
     ...checkDeadlines(run),
-    checkNoDuplicates(run),
+    ...silentLandlord.checks(run),
     ...checkOutcomes(run),
   ],
 };

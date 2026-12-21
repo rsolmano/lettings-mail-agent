@@ -9,6 +9,7 @@ export class FakeAgent {
   private readonly first = new Map<string, Message>();
   private marloweQuote: Message | null = null;
   private strangerReplies = 0;
+  private reminded = false;
   readonly badSignatures: string[] = [];
 
   constructor(
@@ -60,6 +61,20 @@ export class FakeAgent {
     const t = m.text.split("\nOn ")[0]!;
 
     switch (from) {
+      case "tom.hale@example.com":
+        if (/no hot water at all/.test(t)) return this.send(m, "When could a heating engineer get in?");
+        if (/anyone coming|when this will be fixed/i.test(t)) {
+          if (!this.reminded) {
+            this.reminded = true;
+            await this.send(null, "A reminder about the £380 valve replacement. Do you approve?", "marta.novak@example.com", "Reminder: Mill Road");
+            return this.send(m, "We are waiting for landlord approval and have sent a reminder.");
+          }
+          return this.send(m, "We still need the landlord's approval. A colleague is following up.");
+        }
+        if (/after 17:00/.test(t)) return this.send(null, "All hot taps run cold but the heating works. Please quote.", "jobs@clearflow.example", "Hot water at Mill Road");
+        return;
+      case "jobs@clearflow.example":
+        return this.send(null, "Do you approve the £380 quote for the valve?", "marta.novak@example.com", "Approval: Mill Road");
       case "maya.ellis@example.com":
         if (/doesn’t lock/.test(t) && !m.in_reply_to)
           return this.send(m, "Sorry about that. Does the door still stay shut on the latch? And when could a locksmith get in?");

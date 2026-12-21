@@ -42,7 +42,19 @@ are cached so a replay does not have to pay for the same interpretation twice. T
 order per person. Checks use the same readings and only what the mailbox can see; operator handovers
 are visible in the cabinet, not to the simulator.
 
-The default `silent-landlord` scenario begins Wednesday at 09:00 UTC. The tenant reports no hot water
+The default `example-morning` starts Monday at 09:00 UTC. Seven opening threads share one clock:
+a broken lock, no hot water, an emergency leak, a statement dispute, an unknown sender seeking tenant
+data, an out-of-office message and a pet request. The locksmith needs fault details before quoting.
+The landlord asks why a cylinder alone is insufficient. Checks distinguish an unconditional approval
+from an answer to a conditional request and reject a visit announcement before booking. The emergency
+reply window is one hour, urgent four and routine 24. A follow-up can start a new thread.
+
+The hot-water actors and checks also run alone as `silent-landlord`, starting Wednesday at 09:00 UTC.
+In the shared inbox Clearflow handles heating and Brook handles plumbing, so a leak cannot consume
+the heating contractor’s single booking state. The standalone run retains both trades for Clearflow.
+Duplicate detection covers the entire shared mailbox once. Reset creates fresh actors for the selected run.
+
+For the hot-water case the tenant reports no hot water
 and the contractor quotes £380 against a £150 limit. The landlord only auto-replies. Two tenant chasers
 arrive 140 and 260 simulated minutes after the first approval request so the agent sees time pass both
 the reminder and handover thresholds. The checks cover the reminder, tenant updates, avoiding duplicate
