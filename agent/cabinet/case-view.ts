@@ -206,7 +206,7 @@ function describe(row: EventRow): string | null {
     case "case.opened":
       return `opened as ${String(data.kind ?? "").replaceAll("_", " ")}${data.trade ? ` (${data.trade})` : ""}: ${why}`;
     case "urgency.set":
-      return `urgency ${data.from ? `${data.from} → ` : ""}${data.to}${data.by === "operator" ? " by the operator" : ""}: ${why}`;
+      return `urgency ${data.from ? `${data.from} → ` : "set to "}${data.to}${data.by === "operator" ? " by the operator" : `: ${why}`}`;
     case "case.step": {
       const emails = (data.emails as { purpose: string; to: string }[] | undefined) ?? [];
       const planned = emails.map((email) => `${label(email.purpose)} to ${email.to}`).join(", ");

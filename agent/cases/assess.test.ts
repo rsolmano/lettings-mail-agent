@@ -23,10 +23,16 @@ describe("assess", () => {
     expect(request?.questions.for_a_person?.criteria).toMatchObject(HANDOVER_TOPICS);
   });
 
-  test("takes the likeliest urgency and explains it with the probabilities", async () => {
+  test("takes the likeliest urgency and explains it in words with its confidence and the alternatives", async () => {
     const assessment = await assess(answering({ emergency: 0.05, urgent: 0.8, routine: 0.15 }), leak);
     expect(assessment.urgency).toBe("urgent");
-    expect(assessment.why).toStartWith("urgency urgent 0.80, routine 0.15, emergency 0.05");
+    expect(assessment.why).toBe("Urgent (80%; routine 15%; emergency 5%) · Nothing for a person (95%; legal 2%; complaint about agency 2%; payment dispute 1%)");
+  });
+
+  test("leaves out alternatives the model all but ruled out, and names a topic for a person", async () => {
+    const forAPerson = choice({ none: 0.2, legal: 0.004, complaint_about_agency: 0, payment_dispute: 0.796 });
+    const assessment = await assess(answering({ emergency: 1, urgent: 0, routine: 0 }, forAPerson), leak);
+    expect(assessment.why).toBe("Emergency (100%) · For a person: payment dispute (80%; nothing 20%)");
   });
 
   test("calls it an emergency from a probability of 0.3, because in doubt it errs on the urgent side", async () => {

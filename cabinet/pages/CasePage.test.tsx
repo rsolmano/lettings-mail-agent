@@ -67,6 +67,10 @@ test("links the stop reason and wait to new mail and shows facts, threads and de
   expect(render({ contextMissing: true })).toContain("Contacts could not be reached");
 });
 
+test("keeps the urgency reasoning out of the stop banner, which gives only the hand-over reason", () => {
+  expect(render()).not.toContain("Risk to property");
+});
+
 test("shows outstanding replies and the agent's reminder and handover times", () => {
   const wait = {
     name: "Brightwater",

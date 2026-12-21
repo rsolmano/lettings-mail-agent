@@ -89,7 +89,6 @@ function Stop({ view }: { view: CaseDetail }) {
         {taken ? "You have taken this case over" : "Why the agent stopped"}
       </h2>
       <p>{taken ? "The agent sends nothing until you return or close the case." : capitalised(view.handoverReason ?? "No reason recorded.")}</p>
-      {!taken && view.urgencyWhy && view.urgencyWhy !== view.handoverReason && <p>{view.urgencyWhy}</p>}
       {view.stoppedAt && (
         <p className="text-[13px] tabular-nums">
           <Clock size={14} className="mr-1 inline" /> {taken ? "Taken over at" : "Waiting for you since"} {hhmm(view.stoppedAt)}

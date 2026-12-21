@@ -107,7 +107,7 @@ describe("triage", () => {
         control: "agent",
         work: "pending",
         urgency: "urgent",
-        urgencyWhy: expect.stringContaining("urgency urgent 1.00"),
+        urgencyWhy: expect.stringContaining("Urgent (100%)"),
         requesterEmail: "maya.ellis@example.com",
         requesterName: "Maya Ellis",
         requesterRole: "tenant",

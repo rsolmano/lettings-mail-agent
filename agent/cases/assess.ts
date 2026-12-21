@@ -56,19 +56,44 @@ export async function assess(llm: Llm, input: AssessInput): Promise<Assessment> 
     urgencyProbabilities,
     topic: topicVerdict(topicProbabilities),
     topicProbabilities,
-    why: `urgency ${listed(urgencyProbabilities)}; for a person ${listed(topicProbabilities)}`,
+    why: `${urgencyReason(urgencyProbabilities)} · ${topicReason(topicProbabilities)}`,
   };
+}
+
+function urgencyReason(probabilities: UrgencyProbabilities): string {
+  const [top, ...others] = ranked(probabilities);
+  return `${capitalised(top![0])} ${confidence(top![1], others)}`;
+}
+
+function topicReason(probabilities: TopicProbabilities): string {
+  const [top, ...others] = ranked(probabilities);
+  const verdict = top![0] === NO_TOPIC ? "Nothing for a person" : `For a person: ${spoken(top![0])}`;
+  return `${verdict} ${confidence(top![1], others)}`;
+}
+
+function confidence(probability: number, others: [string, number][]): string {
+  const alternatives = others.filter(([, p]) => percent(p) > 0).map(([option, p]) => `${spoken(option)} ${percent(p)}%`);
+  return `(${[`${percent(probability)}%`, ...alternatives].join("; ")})`;
+}
+
+function ranked(probabilities: Record<string, number>): [string, number][] {
+  return Object.entries(probabilities).sort(([, a], [, b]) => b - a);
+}
+
+function percent(probability: number): number {
+  return Math.round(probability * 100);
+}
+
+function spoken(option: string): string {
+  return option === NO_TOPIC ? "nothing" : option.replaceAll("_", " ");
+}
+
+function capitalised(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function probabilitiesOf(answer: DecisionAnswer | undefined, options: string[]): Record<string, number> {
   const given = answer?.probabilities;
   if (!given) throw new LlmError("decisions: an answer came without probabilities");
   return Object.fromEntries(options.map((option) => [option, given[option] ?? 0]));
-}
-
-function listed(probabilities: Record<string, number>): string {
-  return Object.entries(probabilities)
-    .sort(([, a], [, b]) => b - a)
-    .map(([option, probability]) => `${option} ${probability.toFixed(2)}`)
-    .join(", ");
 }
