@@ -32,6 +32,25 @@ inferred safely from the listening port. `AGENT_PORT` defaults to 4020; `AGENT_D
 `data/agent.sqlite`. An in-memory database is useful for a single demo run but cannot recover
 state after process exit.
 
+## Agency policy settings
+
+The rules an operator or an assessor is likely to change are numbers and names in the environment,
+read once by `rules/policy.ts`: the agency name, the reply window per urgency, the reminder share,
+a cap on the approval limit, the case kinds that go to a person, the emergency and handover
+thresholds, how many cases and senders run at once, and the model timeout. `.env.example` lists them
+with their defaults, which are the agency rules in the [goals](../goal-and-requirements.md). A change
+takes a restart, which keeps every case: a rule change is an edit, not a deploy. A value the agent
+cannot use stops start-up with the variable named, and start-up logs the effective policy, because
+a silently ignored rule is worse than a failed start. Tests clear these variables first and always
+run on the defaults.
+
+Wording stays in code: the urgency definitions and handover topics the decision model reads, and the
+prompts. They change as text with their tests, not as settings. Every reader of a property's limit
+goes through `approvalLimit`, the lower of the limit on record and the cap; a cap of 0 sends every
+priced repair to the landlord. A kind taken off the "for a person" list, other than a repair, a
+permission or a data request, is answered from the case and closed; legal questions, complaints and
+payment disputes still reach a person through the decision model's handover topics.
+
 ## Understanding and moving cases
 
 - A case represents a problem, not a thread. The candidate set comes from thread, person and known
@@ -84,7 +103,7 @@ without pretending that HTTP and SQLite share a transaction. Final failures go t
 The latest stored email timestamp is the agent's source of server time. It is never extrapolated
 for decisions, so timers can be late in a quiet inbox. The cabinet's optional estimate is for display
 only. A wait normally sends one reminder at half its window and goes to the operator at the full
-window. Apply new mail before timers, and expire rather than remind when observed time jumps past
+window; with the reminder share at 0 it sends none. Apply new mail before timers, and expire rather than remind when observed time jumps past
 both deadlines. A handover caused by silence does not send an unsolicited update.
 
 The agent serves the built [cabinet](../cabinet/SPEC.md) from `CABINET_DIST` (default `cabinet/dist`).

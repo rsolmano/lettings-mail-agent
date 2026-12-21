@@ -18,7 +18,9 @@ in both directions.
 ## Build and data
 
 `bun run cabinet:build` bundles React, Tailwind and shadcn/ui into `cabinet/dist/` with hashed assets.
-`bun run cabinet:watch` rebuilds on source changes. The agent reads the files on request, so a reload
+`bun run cabinet:watch` rebuilds on source changes. The bundle cannot read the agent's environment, so the
+agent names the agency in a `<meta name="agency">` tag when it serves the page; without it the cabinet
+uses the fictional default. The agent reads the files on request, so a reload
 picks up a new build. Pages and API calls use the same origin and browser credentials.
 
 The list polls five seconds after each response, keeping the last good snapshot on failure. The selected

@@ -18,6 +18,8 @@ The simulator starts paused. Open its [control page](http://127.0.0.1:4010/_sim/
 
 You can also run the parts separately: `bun run sim`, `bun run cabinet:build`, then `bun run agent` in another terminal. `bun run cabinet:watch` rebuilds on edits; reload the page to see changes.
 
+Agency rules that are likely to change (the agency name, reply windows, reminders, an approval limit cap, which kinds of case go to a person, decision thresholds and concurrency) are settings in `.env`; `.env.example` lists them with their defaults. Restart the agent after a change; it logs the policy it uses.
+
 Open the [operator cabinet](http://127.0.0.1:4020/) and sign in with any username and the `CABINET_PASSWORD` in `.env`. The agent registers its webhook at startup. The sample credentials are for local use only. The list refreshes every five seconds; detail pages refresh manually or after a successful action to protect drafts. Red deadlines are overdue by the last observed server time. Amber indicates that only the display estimate has reached the deadline (`CLOCK_ESTIMATE=off` disables the estimate).
 
 ## Try the simulator
