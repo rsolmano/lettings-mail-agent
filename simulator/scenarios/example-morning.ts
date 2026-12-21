@@ -156,7 +156,6 @@ class Owen extends ScriptedActor {
   private stage: "idle" | "questioned" | "approved" = "idle";
   private explained = false;
   private pressed = false;
-  
   private standing: { messageId: string; kind: string; read: Answers[string] | undefined } | null = null;
 
   constructor(ctx: ActorContext) {

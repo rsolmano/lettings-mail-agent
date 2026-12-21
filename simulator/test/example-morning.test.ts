@@ -31,8 +31,13 @@ const byStatus = (checks: CheckResult[], status: CheckResult["status"]) =>
   checks.filter((c) => c.status === status).map((c) => `${c.id}: ${c.detail}`);
 
 test("the default inbox includes every morning opening and the hot-water problem, with an isolated replay still available", async () => {
-  const { sim, stop } = startSim({ scenarios });
+  const { sim, api, stop } = startSim({ scenarios });
   cleanups.push(stop);
+  const reset = async (scenario: string) => {
+    const response = await api("/_sim/reset", { method: "POST", body: JSON.stringify({ scenario }) });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ scenario: { name: scenario }, counts: { messages: 0 }, clock: { running: false } });
+  };
   expect(sim.scenario.name).toBe("example-morning");
   expect(sim.scenarioNames).toContain("silent-landlord");
   const openings = async () => {
@@ -44,10 +49,10 @@ test("the default inbox includes every morning opening and the hot-water problem
   const contractors = (trade: string) => sim.scenario.contacts.filter(c => c.trades.includes(trade)).map(c => c.email);
   expect(contractors("heating")).toEqual(["jobs@clearflow.example"]);
   expect(contractors("plumbing")).toEqual(["dispatch@brook.example"]);
-  sim.reset("silent-landlord");
+  await reset("silent-landlord");
   expect(await openings()).toEqual(["tom.hale@example.com"]);
   expect(contractors("plumbing")).toEqual(["jobs@clearflow.example"]);
-  sim.reset("example-morning");
+  await reset("example-morning");
   expect(sim.mailbox.messages).toHaveLength(0);
   expect(await openings()).toEqual(senders);
 });
