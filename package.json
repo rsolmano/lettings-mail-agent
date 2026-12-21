@@ -1,0 +1,24 @@
+{
+  "name": "lettings-mail-agent",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sim": "bun run simulator/cli.ts serve",
+    "sim:ctl": "bun run simulator/cli.ts",
+    "agent": "bun run agent/main.ts",
+    "db:generate": "drizzle-kit generate",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "ajv": "^8.20.0",
+    "drizzle-kit": "0.31.11",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4",
+    "openai": "^7.80.0",
+    "zod": "^4.6.7"
+  }
+}

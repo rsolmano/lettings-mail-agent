@@ -1,0 +1,12 @@
+node_modules/
+data/
+.env
+.env.*
+!.env.example
+*.log
+
+/.idea/
+/.thinkrail/
+.DS_Store
+/brief/
+/contract/openapi.json

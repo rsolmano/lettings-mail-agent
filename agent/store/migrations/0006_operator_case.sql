@@ -1,0 +1,1 @@
+ALTER TABLE `messages` ADD `operator_case` text;
