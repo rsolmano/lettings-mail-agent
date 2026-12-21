@@ -1,6 +1,7 @@
+import { POLICY } from "./policy.ts";
 import type { EmailPurpose } from "./vocabulary.ts";
 
-export const AGENCY_SIGNATURE = "Harbour Lane Lettings";
+export const AGENCY_SIGNATURE = POLICY.agencyName;
 
 export type TemplatePurpose = Extract<EmailPurpose, "ack_emergency" | "ack_clarification" | "ack_asked_requester" | "ack_handover" | "ack_unknown_sender" | "decline_data_request">;
 

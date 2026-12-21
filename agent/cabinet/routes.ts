@@ -2,6 +2,7 @@ import type { BunRequest } from "bun";
 import { count, eq, ne } from "drizzle-orm";
 import type { ContactBook } from "../cases/contacts.ts";
 import { approvalLimit } from "../rules/approval.ts";
+import { AGENCY_SIGNATURE } from "../rules/templates.ts";
 import { estimatedNow } from "../clock.ts";
 import type { Store } from "../store/db.ts";
 import { cases, messages } from "../store/schema.ts";
@@ -53,7 +54,7 @@ export function cabinetRoutes({ store, contacts, password, dist, showEstimatedTi
     } satisfies CaseDetail);
   };
   const people = () => contacts.peopleWithPersonalData().catch(() => null);
-  const app = builtCabinet(dist);
+  const app = builtCabinet(dist, AGENCY_SIGNATURE);
   return {
     "/": withPassword(password, app.page),
     [`${ASSETS_PATH}:file`]: withPassword(password, app.asset),

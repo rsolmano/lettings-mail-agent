@@ -6,9 +6,10 @@ import { createApi } from "../api.ts";
 import { ContactBook } from "../cases/contacts.ts";
 import { IN_MEMORY, openStore, type Store } from "../store/db.ts";
 import { cabinetRoutes } from "./routes.ts";
+import { withAgencyName } from "./static.ts";
 
 const PASSWORD = "s3cret";
-const PAGE = '<!doctype html><div id="root"></div><script type="module" src="/assets/index-abc.js"></script>';
+const PAGE = '<!doctype html><head><title>Cabinet</title></head><div id="root"></div><script type="module" src="/assets/index-abc.js"></script>';
 const SCRIPT = "console.log('cabinet')";
 
 function request(path: string, password?: string): Request {
@@ -61,7 +62,7 @@ describe("cabinet routes", () => {
     expect(page.status).toBe(200);
     expect(page.headers.get("content-type")).toStartWith("text/html");
     expect(page.headers.get("cache-control")).toBe("no-cache");
-    expect(await page.text()).toBe(PAGE);
+    expect(await page.text()).toBe(PAGE.replace("</head>", '<meta name="agency" content="Harbour Lane Lettings" /></head>'));
 
     const script = await cabinet["/assets/:file"](request("/assets/index-abc.js", PASSWORD));
     expect(script.status).toBe(200);
@@ -90,4 +91,10 @@ describe("cabinet routes", () => {
     expect(await page.text()).toBe("The cabinet is not built: run bun run cabinet:build");
     expect((await cabinet["/api/cabinet"](request("/api/cabinet", PASSWORD))).status).toBe(200);
   });
+});
+
+test("names the agency in the page as text, never as markup", () => {
+  expect(withAgencyName("<head></head>", 'Smith & "Sons" <Lettings>')).toBe(
+    '<head><meta name="agency" content="Smith &amp; &quot;Sons&quot; &lt;Lettings&gt;" /></head>',
+  );
 });
