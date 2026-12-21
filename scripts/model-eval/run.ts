@@ -1,6 +1,6 @@
 // One unattended morning: simulator + agent on spare ports, a scripted operator, then the run's
 // checks, model calls and costs written to data/model-eval/<name>/.
-// bun run scripts/model-eval/run.ts <name> [--hours 5] [MODEL_WRITE=... MODEL_UNDERSTAND=... MODEL_ASSESS=...]
+// bun run scripts/model-eval/run.ts <name> [--hours 5] [--speed 60] [--ports 0] [MODEL_WRITE=... MODEL_UNDERSTAND=... MODEL_ASSESS=...]
 import { Database } from "bun:sqlite";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -8,11 +8,14 @@ import { join } from "node:path";
 const ROOT = join(import.meta.dir, "..", "..");
 const [name, ...args] = Bun.argv.slice(2);
 if (!name) throw new Error("usage: run.ts <name> [--hours n] [MODEL_X=id ...]");
-const hours = Number(args[args.indexOf("--hours") + 1] ?? 5) || 5;
+const option = (flag: string, fallback: number) => (args.includes(flag) ? Number(args[args.indexOf(flag) + 1]) : fallback);
+const hours = option("--hours", 5);
+const speed = option("--speed", 60);
+const portOffset = option("--ports", 0);
 const models = Object.fromEntries(args.filter((arg) => /^MODEL_[A-Z]+=/.test(arg)).map((arg) => arg.split("=") as [string, string]));
 
-const SIM_PORT = 4110;
-const AGENT_PORT = 4120;
+const SIM_PORT = 4110 + portOffset;
+const AGENT_PORT = 4120 + portOffset;
 const PASSWORD = "model-eval";
 const sim = `http://127.0.0.1:${SIM_PORT}`;
 const agent = `http://127.0.0.1:${AGENT_PORT}`;
@@ -31,7 +34,7 @@ const child = Bun.spawn([process.execPath, "run", join(ROOT, "scripts", "start.t
     AGENT_PORT: String(AGENT_PORT),
     SIM_SCENARIO: "example-morning",
     SIM_AUTOSTART: "1",
-    SIM_SPEED: "60",
+    SIM_SPEED: String(speed),
     SIM_SEED: "1",
     SIM_AGENT_DB: dbPath,
     CABINET_PASSWORD: PASSWORD,
@@ -103,6 +106,7 @@ try {
     name,
     models,
     hours,
+    speed,
     realMinutes: Math.round((Date.now() - started) / 6_000) / 10,
     checks: { pass: count("pass"), fail: count("fail"), pending: count("pending") },
     agent: llm.totals,

@@ -12,8 +12,9 @@ import { goldenCalls, type GoldenCall, type Role } from "./golden.ts";
 import { pool, startProxy } from "./proxy.ts";
 import type { Replayed } from "./replay.ts";
 
-export const JUDGE = "openai/gpt-6-luna-decisions";
-const [golden, role] = Bun.argv.slice(2) as [string, Role];
+const [golden, role, judgeArg] = Bun.argv.slice(2) as [string, Role, string | undefined];
+export const JUDGE = judgeArg ?? "openai/gpt-6-luna-decisions";
+const judgeDir = JUDGE.replaceAll("/", "__");
 const DATA = join(import.meta.dir, "..", "..", "data", "model-eval");
 const gold = new Map(goldenCalls(golden, role).map((call) => [call.id, call]));
 const dir = join(DATA, "replay", role);
@@ -59,7 +60,7 @@ async function judgeUnderstand(call: GoldenCall, candidate: Understanding) {
   const routing = pairs.every(
     ([g, c]) => g && c && eventOf(g) === eventOf(c) && (g.case_id !== null || g.kind === c.kind) && (g.case_id === null || g.sure === c.sure),
   );
-  const trade = pairs.every(([g, c]) => g && c && (g.trade ?? null) === (c.trade ?? null));
+  const trade = pairs.every(([g, c]) => g && c && (g.case_id !== null || (g.trade ?? null) === (c.trade ?? null)));
   const asks = pairs.every(([g, c]) => g && c && g.asks === c.asks);
   let details: string | null = null;
   if (routing) {
@@ -127,7 +128,7 @@ const summaries: Record<string, unknown>[] = [];
 try {
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
     const replay = JSON.parse(readFileSync(join(dir, file), "utf8")) as { model: string; results: Replayed[] };
-    const judgedFile = join(DATA, "judged", role, file);
+    const judgedFile = join(DATA, "judged", judgeDir, role, file);
     const judged: Record<string, unknown>[] = existsSync(judgedFile)
       ? JSON.parse(readFileSync(judgedFile, "utf8")).judged
       : await pool(replay.results, 4, async (result) => {
@@ -188,6 +189,6 @@ function summarise(model: string, results: Replayed[], judged: Record<string, an
 }
 
 summaries.sort((a, b) => (a.costPerCall as number) - (b.costPerCall as number));
-await Bun.write(join(DATA, `summary-${role}.json`), JSON.stringify({ golden, role, judge: JUDGE, judgeCost, summaries }, null, 2));
+await Bun.write(join(DATA, `summary-${role}-${judgeDir}.json`), JSON.stringify({ golden, role, judge: JUDGE, judgeCost, summaries }, null, 2));
 console.table(summaries);
 console.log(`judge cost $${judgeCost.toFixed(4)}`);
