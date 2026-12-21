@@ -1,3 +1,4 @@
+import { POLICY } from "./policy.ts";
 import { URGENCIES, type Urgency } from "./vocabulary.ts";
 
 export const URGENCY_DEFINITIONS: Record<Urgency, string> = {
@@ -7,15 +8,11 @@ export const URGENCY_DEFINITIONS: Record<Urgency, string> = {
   routine: "Everything else.",
 };
 
-export const REPLY_WINDOW_HOURS: Record<Urgency, number> = {
-  emergency: 1,
-  urgent: 4,
-  routine: 24,
-};
+export const REPLY_WINDOW_HOURS: Record<Urgency, number> = POLICY.replyWindowHours;
 
-export const REMIND_AFTER_SHARE = 0.5;
+export const REMIND_AFTER_SHARE = POLICY.remindAfterShare;
 
-export const EMERGENCY_IF_AT_LEAST = 0.3;
+export const EMERGENCY_IF_AT_LEAST = POLICY.emergencyIfAtLeast;
 
 export type UrgencyProbabilities = Record<Urgency, number>;
 

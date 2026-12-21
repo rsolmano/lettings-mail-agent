@@ -3,6 +3,7 @@ import type { Contact, Message } from "../../contract/types.ts";
 import { serverNow } from "../clock.ts";
 import type { Llm } from "../llm/llm.ts";
 import { SYNC_INTERVAL_MS } from "../mail/sync.ts";
+import { POLICY } from "../rules/policy.ts";
 import { nextUrgency } from "../rules/urgency.ts";
 import type { Store } from "../store/db.ts";
 import { stamped } from "../store/history.ts";
@@ -24,7 +25,7 @@ export function staffAnswerOf(operatorCase: string | null): StaffAnswer | null {
   return Number.isInteger(caseId) ? { caseId } : null;
 }
 export const RETRY_AFTER_MS = 5_000;
-export const SENDERS_AT_ONCE = 4;
+export const SENDERS_AT_ONCE = POLICY.sendersAtOnce;
 
 type StoredMessage = typeof messages.$inferSelect;
 

@@ -67,6 +67,10 @@ describe("config", () => {
     expect(() => loadConfig({ ...env, AGENT_PUBLIC_URL: "agent.example.test" })).toThrow(ConfigError);
     expect(() => loadConfig({ ...env, AGENT_PORT: "http" })).toThrow(ConfigError);
   });
+
+  test("refuses to start with an agency rule it cannot use, naming the variable", () => {
+    expect(() => loadConfig({ ...env, REPLY_HOURS_URGENT: "four" })).toThrow('REPLY_HOURS_URGENT must be a positive number of hours, got "four".');
+  });
 });
 
 describe("agent", () => {

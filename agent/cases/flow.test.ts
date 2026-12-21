@@ -415,3 +415,22 @@ describe("transition table: timers", () => {
     expect(step.handover).toContain("a reminder cannot be sent: no landlord is on record");
   });
 });
+
+describe("transition table: kinds the agency sends to a person", () => {
+  test("a kind taken off the list is answered from the case and closed", () => {
+    const step = transition(repairCase("new", {}, { kind: "complaint", urgency: "routine" }), mail("opening", maya.email), { ...context, forAPersonKinds: ["account_query"] });
+    expect(step).toMatchObject({ stage: "closed", control: "agent", handover: null });
+    expect(purposes(step)).toEqual([`reply → ${maya.email}`]);
+  });
+
+  test("a repair put on the list goes to a person instead of a contractor", () => {
+    const step = transition(repairCase("new"), mail("opening", maya.email), { ...context, forAPersonKinds: ["repair"] });
+    expect(step).toMatchObject({ control: "handed_over", handover: "the agency hands every repair case to a person" });
+    expect(purposes(step)).toEqual([`ack_handover → ${maya.email}`]);
+  });
+
+  test("a data request from a confirmed address goes to a person whatever the list says", () => {
+    const step = transition(repairCase("new", {}, { kind: "data_request" }), mail("opening", maya.email), { ...context, forAPersonKinds: [] });
+    expect(step).toMatchObject({ control: "handed_over" });
+  });
+});

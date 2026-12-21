@@ -3,6 +3,7 @@ import type { Role } from "../../contract/types.ts";
 import { serverNow } from "../clock.ts";
 import { SYNC_INTERVAL_MS } from "../mail/sync.ts";
 import type { TopicVerdict } from "../rules/handover.ts";
+import { POLICY } from "../rules/policy.ts";
 import { type MailEvent, URGENCIES, type Urgency } from "../rules/vocabulary.ts";
 import type { Store } from "../store/db.ts";
 import { stamped } from "../store/history.ts";
@@ -21,7 +22,7 @@ import type { CaseMailLine, WriteCase } from "./prompts/write.ts";
 import { writeEmail } from "./write.ts";
 
 export const STEP_ATTEMPTS = 3;
-export const CASES_AT_ONCE = 3;
+export const CASES_AT_ONCE = POLICY.casesAtOnce;
 export const RETRY_AFTER_MS = 5_000;
 
 type CaseRow = typeof cases.$inferSelect;

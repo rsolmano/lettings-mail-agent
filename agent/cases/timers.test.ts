@@ -34,6 +34,14 @@ describe("currentWait", () => {
     expect(currentWait(waiting({ urgency: "emergency" }))).toMatchObject({ remindAt: at("10:16"), handOverAt: at("10:46") });
   });
 
+  test("with no reminder share, sends no reminder and hands over at the full window", () => {
+    const wait = currentWait(waiting(), 0);
+    expect(wait).toMatchObject({ remindAt: null, handOverAt: at("13:46") });
+    expect(dueTimer(wait, at("13:00"))).toBeNull();
+    expect(dueTimer(wait, at("13:46"))).toBe("expire");
+    expect(nextDue([], wait)).toMatchObject({ kind: "handover" });
+  });
+
   test("waits for the requester when a contractor's question was put to them", () => {
     const facts = { clarification: { question: "Is it the latch?", messageId: "m", askedOf: "requester" as const } };
     expect(currentWait(waiting({ stage: "need_clarification", facts }))?.party).toBe("requester");

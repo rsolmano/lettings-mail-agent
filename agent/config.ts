@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { readPolicy } from "./rules/policy.ts";
 
 export interface Config {
   baseUrl: string;
@@ -33,6 +34,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (missing.length > 0) {
     throw new ConfigError(`Missing environment variable(s): ${missing.join(", ")}. See .env.example.`);
   }
+  const { problems } = readPolicy(env);
+  if (problems.length > 0) throw new ConfigError(problems.join(" "));
 
   return {
     baseUrl: httpUrl("BASE_URL", baseUrl),

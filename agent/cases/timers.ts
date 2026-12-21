@@ -22,7 +22,7 @@ export interface WaitingCase {
 export interface Wait {
   party: AwaitedParty;
   since: Date;
-  remindAt: Date;
+  remindAt: Date | null;
   handOverAt: Date;
   remindedAt: Date | null;
 }
@@ -83,7 +83,7 @@ export function isAwaitedParty(waiting: WaitingOn): waiting is AwaitedParty {
   return (AWAITED_PARTIES as readonly string[]).includes(waiting);
 }
 
-export function currentWait(kase: WaitingCase): Wait | null {
+export function currentWait(kase: WaitingCase, remindAfterShare = REMIND_AFTER_SHARE): Wait | null {
   const party = waitingOn(kase.stage, kase.control, kase.facts);
   const since = moment(kase.waitingSince);
   if (!isAwaitedParty(party) || !since) return null;
@@ -92,7 +92,7 @@ export function currentWait(kase: WaitingCase): Wait | null {
   return {
     party,
     since,
-    remindAt: new Date(since.getTime() + window * REMIND_AFTER_SHARE),
+    remindAt: remindAfterShare > 0 ? new Date(since.getTime() + window * remindAfterShare) : null,
     handOverAt: new Date(since.getTime() + window),
     remindedAt: reminded && reminded >= since ? reminded : null,
   };
@@ -101,7 +101,7 @@ export function currentWait(kase: WaitingCase): Wait | null {
 export function dueTimer(wait: Wait | null, now: Date | null): Timer | null {
   if (!wait || !now) return null;
   if (now >= wait.handOverAt) return "expire";
-  if (now >= wait.remindAt && !wait.remindedAt) return "remind";
+  if (wait.remindAt && now >= wait.remindAt && !wait.remindedAt) return "remind";
   return null;
 }
 
@@ -123,7 +123,7 @@ export function repliesOwed(letters: CaseLetter[], urgency: Urgency): OwedReply[
 export function nextDue(owed: OwedReply[], wait: Wait | null): Due | null {
   const candidates: Due[] = owed.map((reply) => ({ kind: "reply", at: reply.dueAt, who: reply.from }));
   if (wait) {
-    if (!wait.remindedAt) candidates.push({ kind: "reminder", at: wait.remindAt, who: wait.party });
+    if (wait.remindAt && !wait.remindedAt) candidates.push({ kind: "reminder", at: wait.remindAt, who: wait.party });
     candidates.push({ kind: "handover", at: wait.handOverAt, who: wait.party });
   }
   return candidates.reduce<Due | null>((nearest, due) => (!nearest || due.at < nearest.at ? due : nearest), null);

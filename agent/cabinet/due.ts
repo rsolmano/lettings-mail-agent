@@ -32,7 +32,7 @@ export function caseDue(store: Store, kase: CaseRow, landlordName: string | null
     wait: wait && {
       ...wait,
       since: wait.since.toISOString(),
-      remindAt: wait.remindAt.toISOString(),
+      remindAt: wait.remindAt?.toISOString() ?? null,
       handOverAt: wait.handOverAt.toISOString(),
       remindedAt: wait.remindedAt?.toISOString() ?? null,
     },

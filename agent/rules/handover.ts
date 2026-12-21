@@ -1,3 +1,5 @@
+import { POLICY } from "./policy.ts";
+
 export const HANDOVER_TOPICS = {
   legal:
     "A legal question about rights and obligations under the tenancy or the law: notices, eviction, ending a tenancy, deposits in dispute, rent withheld, court. Not a tenant asking for the landlord's permission (a pet, decorating, a lodger): the landlord decides that, it is not a legal question.",
@@ -10,7 +12,7 @@ export type HandoverTopic = keyof typeof HANDOVER_TOPICS;
 export const NO_TOPIC = "none";
 export const NO_TOPIC_DEFINITION = "None of these.";
 
-export const HAND_OVER_UNLESS_NONE_AT_LEAST = 0.6;
+export const HAND_OVER_UNLESS_NONE_AT_LEAST = POLICY.handOverUnlessNoneAtLeast;
 
 export type TopicProbabilities = Record<HandoverTopic | typeof NO_TOPIC, number>;
 

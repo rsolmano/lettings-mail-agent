@@ -5,8 +5,10 @@ import { CaseSteps, RETRY_AFTER_MS as STEP_RETRY_AFTER_MS } from "./cases/steps.
 import { RETRY_AFTER_MS, Triage } from "./cases/triage.ts";
 import { type Config, ConfigError, loadConfig } from "./config.ts";
 import { createLlm, type Llm } from "./llm/llm.ts";
+import { MODELS } from "./llm/models.ts";
 import { InboxSync, SYNC_INTERVAL_MS } from "./mail/sync.ts";
 import { Outbox } from "./outbox/outbox.ts";
+import { describePolicy, POLICY } from "./rules/policy.ts";
 import { startServer } from "./server.ts";
 import { openStore } from "./store/db.ts";
 import { SubscribeError, WEBHOOK_PATH, Webhook } from "./webhook.ts";
@@ -19,6 +21,8 @@ export interface AgentOptions {
 export async function startAgent(config: Config, { syncIntervalMs = SYNC_INTERVAL_MS, llm }: AgentOptions = {}) {
   const store = openStore(config.databasePath);
   console.log(`agent: database ${config.databasePath} is up to date`);
+  console.log(`agent: policy ${describePolicy(POLICY)}`);
+  console.log(`agent: models understand ${MODELS.understand} · assess ${MODELS.assess} · write ${MODELS.write}`);
 
   const api = createApi(config);
   const contacts = new ContactBook(api);

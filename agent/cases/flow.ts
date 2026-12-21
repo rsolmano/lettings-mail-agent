@@ -2,6 +2,7 @@ import type { Role } from "../../contract/types.ts";
 import { approvalProblem } from "../rules/approval.ts";
 import { decisionChoices, type ResumeRequest, resumeRequest, untriedContractor } from "../rules/decisions.ts";
 import type { TopicVerdict } from "../rules/handover.ts";
+import { POLICY } from "../rules/policy.ts";
 import type { CaseControl, CaseKind, CaseStage, DecisionAction, EmailPurpose, MailEvent, Urgency } from "../rules/vocabulary.ts";
 import { amountAppearsIn, type CaseFacts, type Party, poundAmountsIn, type StatedDetails, withStatedDetails } from "./facts.ts";
 import { type AwaitedParty, type Timer, type Wait, windowHours } from "./timers.ts";
@@ -48,6 +49,7 @@ export interface FlowContext {
   landlord: Party | null;
   contractors: Party[];
   senderRole: Role | null;
+  forAPersonKinds?: readonly CaseKind[];
 }
 
 export interface Step {
@@ -59,7 +61,7 @@ export interface Step {
   row: string;
 }
 
-const KINDS_FOR_A_PERSON: Partial<Record<CaseKind, string>> = {
+const WHY_KIND_GOES_TO_A_PERSON: Partial<Record<CaseKind, string>> = {
   account_query:
     "a question about money: the server offers no statements or accounts, so the agent cannot confirm what a charge is for",
   complaint: "a complaint about the agency goes to a person",
@@ -145,9 +147,12 @@ class Flow {
     if (kase.kind === "data_request") {
       return this.forAPerson("opening · data request", "personal details were asked for; a person decides what may be shared");
     }
+    if ((context.forAPersonKinds ?? POLICY.forAPersonKinds).includes(kase.kind)) {
+      return this.forAPerson(`opening · ${kase.kind}`, WHY_KIND_GOES_TO_A_PERSON[kase.kind] ?? `the agency hands every ${kase.kind.replaceAll("_", " ")} case to a person`);
+    }
     if (kase.kind === "repair") return this.startRepair("opening · repair");
     if (kase.kind === "landlord_permission") return this.askLandlordPermission();
-    return this.forAPerson(`opening · ${kase.kind}`, KINDS_FOR_A_PERSON[kase.kind] ?? "for a person");
+    return this.step(`opening · ${kase.kind} · answered from the case`, "closed", [this.email(this.requester(), "reply")]);
   }
 
   next(): Step {

@@ -11,6 +11,7 @@ import type {
   Subscribed,
 } from "../contract/types.ts";
 import type { Config } from "./config.ts";
+import { POLICY } from "./rules/policy.ts";
 
 export class ApiError extends Error {
   constructor(
@@ -25,7 +26,7 @@ export class ApiError extends Error {
 export type Api = ReturnType<typeof createApi>;
 
 export const INBOX_PAGE_SIZE = 100;
-export const MODEL_TIMEOUT_MS = 90_000;
+export const MODEL_TIMEOUT_MS = POLICY.modelTimeoutMs;
 export const SEND_TIMEOUT_MS = 30_000;
 export const CALL_ID_HEADER = "x-sim-call-id";
 

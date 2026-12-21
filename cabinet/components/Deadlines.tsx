@@ -47,7 +47,9 @@ export function Deadlines({ due: { wait, owed, windowHours }, clocks }: Props) {
           <p>
             Asked {wait.name} at {when(wait.since, clocks.serverTime)}
           </p>
-          <p>Reminder {wait.remindedAt ? `sent ${when(wait.remindedAt, clocks.serverTime)}` : <Deadline at={wait.remindAt} clocks={clocks} />}</p>
+          <p>
+            {wait.remindedAt ? `Reminder sent ${when(wait.remindedAt, clocks.serverTime)}` : wait.remindAt ? <>Reminder <Deadline at={wait.remindAt} clocks={clocks} /></> : "No reminder"}
+          </p>
           <p>
             To you at <Deadline at={wait.handOverAt} clocks={clocks} /> if no reply
           </p>
