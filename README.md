@@ -44,3 +44,7 @@ bun run typecheck
 ```
 
 Tests use local fixtures and don’t need an API key. See [Architecture](architecture.md) for how the agent, mailbox API, and simulator fit together.
+
+## License
+
+[MIT](LICENSE).
