@@ -67,6 +67,17 @@ test("links the stop reason and wait to new mail and shows facts, threads and de
   expect(render({ contextMissing: true })).toContain("Contacts could not be reached");
 });
 
+test("lists mail and steps newest first, anchoring the newest email since the stop", () => {
+  const older = { ...fresh, messageId: "older", date: "2026-04-13T09:10Z", text: "Older email" };
+  const step = { type: "history", important: false, date: "2026-04-13T09:20Z", text: "Step between" } as const;
+  const page = render({ timeline: [older, step, fresh] });
+  expect(page).toContain("Newest first");
+  expect(page.indexOf("Still dripping")).toBeLessThan(page.indexOf("Step between"));
+  expect(page.indexOf("Step between")).toBeLessThan(page.indexOf("Older email"));
+  expect(page.indexOf('id="new-mail"')).toBeLessThan(page.indexOf("Still dripping"));
+  expect(page.match(/id="new-mail"/g)).toHaveLength(1);
+});
+
 test("keeps the urgency reasoning out of the stop banner, which gives only the hand-over reason", () => {
   expect(render()).not.toContain("Risk to property");
 });

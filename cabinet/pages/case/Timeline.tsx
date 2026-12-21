@@ -8,8 +8,9 @@ import { cn } from "../../lib/utils.ts";
 
 export function Timeline({ entries }: { entries: TimelineEntry[] }) {
   const [steps, setSteps] = useState(true);
-  const mail = entries.filter((entry) => entry.type === "letter");
-  const firstNew = mail.find((letter) => letter.arrivedSinceStop);
+  const newestFirst = [...entries].reverse();
+  const mail = newestFirst.filter((entry) => entry.type === "letter");
+  const newestNew = mail.find((letter) => letter.arrivedSinceStop);
   const threads = new Set(mail.flatMap((letter) => (letter.thread ? [letter.thread] : [])));
   return (
     <Panel
@@ -28,12 +29,12 @@ export function Timeline({ entries }: { entries: TimelineEntry[] }) {
       }
     >
       <p className="text-muted-foreground text-xs">
-        {plural(mail.length, "email")} · {plural(threads.size, "thread")} · Oldest first
+        {plural(mail.length, "email")} · {plural(threads.size, "thread")} · Newest first
       </p>
       <ol className="relative space-y-2 before:absolute before:inset-y-3 before:left-4 before:border-l">
-        {entries.map((entry, index) =>
+        {newestFirst.map((entry, index) =>
           entry.type === "letter" ? (
-            <li key={index} id={firstNew === entry ? "new-mail" : undefined} className="relative scroll-mt-20 py-1">
+            <li key={index} id={newestNew === entry ? "new-mail" : undefined} className="relative scroll-mt-20 py-1">
               <Email letter={entry} />
             </li>
           ) : (
