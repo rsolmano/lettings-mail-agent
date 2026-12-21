@@ -3,6 +3,7 @@ import type { Role } from "../../contract/types.ts";
 import { serverNow } from "../clock.ts";
 import { SYNC_INTERVAL_MS } from "../mail/sync.ts";
 import type { TopicVerdict } from "../rules/handover.ts";
+import { approvalLimit } from "../rules/approval.ts";
 import { POLICY } from "../rules/policy.ts";
 import { type MailEvent, URGENCIES, type Urgency } from "../rules/vocabulary.ts";
 import type { Store } from "../store/db.ts";
@@ -167,7 +168,7 @@ export class CaseSteps {
     const decidedSteps: TakenDecision[] = [];
     for (const decision of state.control === "agent" ? this.untakenDecisions(kase.id) : []) {
       const context: FlowContext = {
-        limit: owner?.property.approval_limit.amount ?? null,
+        limit: approvalLimit(owner?.property),
         landlord: owner ? party(owner.landlord) : null,
         contractors,
         senderRole: state.requester.role,
@@ -183,7 +184,7 @@ export class CaseSteps {
         continue;
       }
       const context: FlowContext = {
-        limit: owner?.property.approval_limit.amount ?? null,
+        limit: approvalLimit(owner?.property),
         landlord: owner ? party(owner.landlord) : null,
         contractors,
         senderRole: await this.roleOf(entry.from, state, owner?.landlord.email),
@@ -200,7 +201,7 @@ export class CaseSteps {
     const due = decidedSteps.length === 0 && mail.length === 0 ? dueTimer(wait, serverNow(this.store)) : null;
     if (wait && due) {
       const context: FlowContext = {
-        limit: owner?.property.approval_limit.amount ?? null,
+        limit: approvalLimit(owner?.property),
         landlord: owner ? party(owner.landlord) : null,
         contractors,
         senderRole: state.requester.role,
@@ -219,7 +220,7 @@ export class CaseSteps {
       propertyAddress: kase.propertyAddress,
       requesterName: state.requester.name,
       facts: state.facts,
-      limit: owner?.property.approval_limit.amount ?? null,
+      limit: approvalLimit(owner?.property),
       landlordName: owner?.landlord.name ?? null,
     };
     return this.compose({ kase, handOff, decided: decidedSteps, taken: result, timer, final: state, outgoing: [] }, card);

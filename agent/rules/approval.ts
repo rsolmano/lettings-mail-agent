@@ -1,4 +1,6 @@
+import type { Property } from "../../contract/types.ts";
 import { amountAppearsIn, poundAmountsIn } from "../cases/facts.ts";
+import { POLICY } from "./policy.ts";
 
 const CONDITION = /\b(?:if|unless|provided|providing|assuming|subject to|on condition|as long as|only when|contingent on)\b/i;
 
@@ -18,4 +20,10 @@ export function approvalProblem(request: string | undefined, reply: string, quot
     return `the landlord's approval may not cover the £${quote} quote`;
   }
   return null;
+}
+
+export function approvalLimit(property: Pick<Property, "approval_limit"> | null | undefined, cap = POLICY.approvalLimitCap): number | null {
+  if (!property) return null;
+  const onRecord = property.approval_limit.amount;
+  return cap === null ? onRecord : Math.min(onRecord, cap);
 }

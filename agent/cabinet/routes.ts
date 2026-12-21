@@ -1,6 +1,7 @@
 import type { BunRequest } from "bun";
 import { count, eq, ne } from "drizzle-orm";
 import type { ContactBook } from "../cases/contacts.ts";
+import { approvalLimit } from "../rules/approval.ts";
 import { estimatedNow } from "../clock.ts";
 import type { Store } from "../store/db.ts";
 import { cases, messages } from "../store/schema.ts";
@@ -133,7 +134,7 @@ export async function caseContext(store: Store, contacts: ContactBook, id: numbe
     const contractors = await contacts.contractorsFor(kase.trade);
     return {
       landlord: owner ? { email: owner.landlord.email, name: owner.landlord.name } : null,
-      limit: owner?.property.approval_limit.amount ?? null,
+      limit: approvalLimit(owner?.property),
       contractors: contractors.map((contractor) => ({ email: contractor.email, name: contractor.name })),
     };
   } catch {

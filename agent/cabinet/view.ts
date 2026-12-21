@@ -4,6 +4,7 @@ import { waitingOn, type WaitingOn } from "../cases/waiting.ts";
 import { inboundSince, latestStop } from "./case-view.ts";
 import { type CaseDue, caseDue, compareDue } from "./due.ts";
 import { serverNow } from "../clock.ts";
+import { approvalLimit } from "../rules/approval.ts";
 import { URGENCIES, type CaseControl, type CaseStage, type EmailPurpose, type Urgency } from "../rules/vocabulary.ts";
 import type { Store } from "../store/db.ts";
 import { caseMessages, cases, events, messages, outbox } from "../store/schema.ts";
@@ -73,7 +74,7 @@ export async function cabinetView(store: Store, contacts: Pick<ContactBook, "lan
     const property = stored[index]!.propertyId;
     if (!property || row.stage !== "need_approval" || row.control !== "agent") return;
     const owner = await contacts.landlordOf(property).catch(() => null);
-    row.limit = owner?.property.approval_limit.amount ?? null;
+    row.limit = approvalLimit(owner?.property);
   }));
   return view;
 }

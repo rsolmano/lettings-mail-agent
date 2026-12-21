@@ -3,6 +3,7 @@ import type { CaseFacts } from "../cases/facts.ts";
 import type { PlannedEmail, RecipientRole } from "../cases/flow.ts";
 import type { EmailPurpose } from "./vocabulary.ts";
 import { TEST_CONTACTS } from "../testing/contacts.ts";
+import { approvalLimit } from "./approval.ts";
 import { blockedBecause, operatorEmailRefused } from "./guards.ts";
 import { personalDetailsIn } from "./privacy.ts";
 
@@ -131,5 +132,24 @@ describe("personal details on record", () => {
   test("says nothing about a plain refusal or a contractor's details", () => {
     expect(personalDetailsIn("We do not share personal information.", people)).toEqual([]);
     expect(personalDetailsIn("Marlowe: 020 7946 0414", people)).toEqual([]);
+  });
+});
+
+describe("the approval limit", () => {
+  const property = { approval_limit: { amount: 200, currency: "GBP" } };
+
+  test("is the property's limit on record unless a cap is set, then the lower of the two", () => {
+    expect(approvalLimit(property, null)).toBe(200);
+    expect(approvalLimit(property, 150)).toBe(150);
+    expect(approvalLimit(property, 500)).toBe(200);
+  });
+
+  test("a cap of 0 makes every priced repair need the landlord's written approval", () => {
+    expect(approvalLimit(property, 0)).toBe(0);
+    expect(blockedBecause({ email: email("go_ahead", "contractor"), text: "Go ahead at £90.", facts: { quote: { amount: 90, slot: null, messageId: "m" } }, limit: 0 })).toContain("above the property's £0 limit");
+  });
+
+  test("is unknown without a property on record, so spending goes to a person", () => {
+    expect(approvalLimit(null, 150)).toBeNull();
   });
 });
