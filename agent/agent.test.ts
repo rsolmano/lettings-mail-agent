@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { WebhookPayload } from "../contract/types.ts";
 import { ApiError } from "./api.ts";
-import { type Config, ConfigError, loadConfig } from "./config.ts";
+import { type Config, ConfigError, DEFAULT_CABINET_DIST, loadConfig } from "./config.ts";
 import { startAgent } from "./main.ts";
 import { IN_MEMORY } from "./store/db.ts";
 import { cases, decisions, messages } from "./store/schema.ts";
@@ -35,6 +38,7 @@ describe("config", () => {
       cabinetPassword: "secret",
       databasePath: "data/agent.sqlite",
       showEstimatedTime: true,
+      cabinetDist: DEFAULT_CABINET_DIST,
     });
   });
 
@@ -42,6 +46,11 @@ describe("config", () => {
     expect(loadConfig({ ...env, CLOCK_ESTIMATE: "off" }).showEstimatedTime).toBe(false);
     expect(loadConfig({ ...env, CLOCK_ESTIMATE: "show" }).showEstimatedTime).toBe(true);
     expect(() => loadConfig({ ...env, CLOCK_ESTIMATE: "act" })).toThrow("CLOCK_ESTIMATE must be show or off");
+  });
+
+  test("looks for the built cabinet in the repository's cabinet/dist unless CABINET_DIST says elsewhere", () => {
+    expect(DEFAULT_CABINET_DIST).toEndWith(join("cabinet", "dist"));
+    expect(loadConfig({ ...env, CABINET_DIST: "/srv/cabinet" }).cabinetDist).toBe("/srv/cabinet");
   });
 
   test("takes the database path from AGENT_DB", () => {
@@ -131,21 +140,40 @@ describe("agent", () => {
     expect(storedIds()).toEqual(["msg_lost"]);
   });
 
-  test("shows the cabinet only with the password", async () => {
+  test("shows the built cabinet only with the password", async () => {
     server = fakeServer();
-    agent = await startAgent(configFor(server));
-    const open = (user: string, password: string) =>
-      fetch(`${agent!.url}/`, { headers: { authorization: `Basic ${btoa(`${user}:${password}`)}` } });
+    const dist = mkdtempSync(join(tmpdir(), "lettings-cabinet-"));
+    try {
+      writeFileSync(join(dist, "index.html"), '<div id="root"></div>');
+      agent = await startAgent({ ...configFor(server), cabinetDist: dist });
+      const open = (user: string, password: string) =>
+        fetch(`${agent!.url}/`, { headers: { authorization: `Basic ${btoa(`${user}:${password}`)}` } });
 
-    const none = await fetch(`${agent.url}/`);
-    expect(none.status).toBe(401);
-    expect(none.headers.get("www-authenticate")).toStartWith("Basic");
-    expect((await open("operator", "wrong")).status).toBe(401);
+      const none = await fetch(`${agent.url}/`);
+      expect(none.status).toBe(401);
+      expect(none.headers.get("www-authenticate")).toStartWith("Basic");
+      expect((await open("operator", "wrong")).status).toBe(401);
 
-    const ok = await open("anyone", env.CABINET_PASSWORD);
-    expect(ok.status).toBe(200);
-    expect(ok.headers.get("content-type")).toStartWith("text/html");
-    expect(await ok.text()).toContain("No cases yet.");
+      const ok = await open("anyone", env.CABINET_PASSWORD);
+      expect(ok.status).toBe(200);
+      expect(ok.headers.get("content-type")).toStartWith("text/html");
+      expect(await ok.text()).toContain('<div id="root"></div>');
+
+      expect((await fetch(`${agent.url}/api/cabinet`)).status).toBe(401);
+      const data = await fetch(`${agent.url}/api/cabinet`, { headers: { authorization: `Basic ${btoa(`anyone:${env.CABINET_PASSWORD}`)}` } });
+      expect(data.status).toBe(200);
+      expect(await data.json()).toMatchObject({ casesForYou: [], working: [] });
+    } finally {
+      rmSync(dist, { recursive: true, force: true });
+    }
+  });
+
+  test("starts and answers its webhook while the cabinet is not built", async () => {
+    server = fakeServer();
+    agent = await startAgent({ ...configFor(server), cabinetDist: join(tmpdir(), "lettings-cabinet-never-built") });
+    expect(server.subscribed).toHaveLength(1);
+    const page = await fetch(`${agent.url}/`, { headers: { authorization: `Basic ${btoa(`anyone:${env.CABINET_PASSWORD}`)}` } });
+    expect(page.status).toBe(503);
   });
 
   test("puts new mail into a case and shows the case in the cabinet", async () => {
@@ -176,16 +204,15 @@ describe("agent", () => {
     agent = await startAgent(configFor(server), { llm });
 
     await waitUntil(() => agent!.store.db.select().from(cases).all().length > 0);
-    const page = await fetch(`${agent.url}/`, { headers: { authorization: `Basic ${btoa(`op:${env.CABINET_PASSWORD}`)}` } });
-    const html = await page.text();
-    expect(html).toContain("#1 Front door does not lock");
-    expect(html).toContain("Urgent");
-    expect(html).toContain("Maya Ellis · tenant");
-
     const authorised = { headers: { authorization: `Basic ${btoa(`op:${env.CABINET_PASSWORD}`)}` } };
-    const casePage = await fetch(`${agent.url}/cases/1`, authorised);
+    const list = await (await fetch(`${agent.url}/api/cabinet`, authorised)).json();
+    expect(list.working).toMatchObject([{ id: 1, title: "Front door does not lock", urgency: "urgent", who: "Maya Ellis", role: "tenant" }]);
+
+    const casePage = await fetch(`${agent.url}/api/cases/1`, authorised);
     expect(casePage.status).toBe(200);
-    expect(await casePage.text()).toContain("The key turns but the door doesn&#39;t lock.");
+    expect(await casePage.json()).toMatchObject({ id: 1, timeline: expect.arrayContaining([expect.objectContaining({ text: expect.stringContaining("The key turns but the door doesn't lock.") })]) });
+    expect((await fetch(`${agent.url}/api/cases/1`)).status).toBe(401);
+    expect((await fetch(`${agent.url}/api/cases/99`, authorised)).status).toBe(404);
     expect((await fetch(`${agent.url}/cases/1`)).status).toBe(401);
     expect((await fetch(`${agent.url}/cases/99`, authorised)).status).toBe(404);
     expect((await fetch(`${agent.url}/mail/msg_nothing`, authorised)).status).toBe(404);
@@ -222,7 +249,7 @@ describe("agent", () => {
     expect((await post({ action: "close", text: "Sorted by phone." }, { origin: "https://elsewhere.example" })).status).toBe(403);
     const refused = await post({ action: "get_contractor", text: "" });
     expect(refused.status).toBe(409);
-    expect(await refused.text()).toContain("That choice is not open for this case: only for a repair.");
+    expect(await refused.json()).toEqual({ refused: "That choice is not open for this case: only for a repair." });
 
     const returned = await post({ action: "close", text: "Sorted by phone.", urgency: "routine" });
     expect(returned.status).toBe(303);
@@ -254,22 +281,25 @@ describe("agent", () => {
       .returning({ id: cases.id })
       .all();
     const id = opened!.id;
-    const post = (path: string, fields: Record<string, string> = {}) =>
+    const post = (path: string, fields: Record<string, string> = {}, accept = "text/html") =>
       fetch(`${agent!.url}/cases/${id}/${path}`, {
         method: "POST",
         redirect: "manual",
-        headers: { authorization: `Basic ${btoa(`op:${env.CABINET_PASSWORD}`)}`, origin: agent!.url },
+        headers: { authorization: `Basic ${btoa(`op:${env.CABINET_PASSWORD}`)}`, origin: agent!.url, accept },
         body: new URLSearchParams(fields),
       });
     const caseNow = () => agent!.store.db.select().from(cases).get()!;
 
     expect((await post("send", { to: "checks@cedar-references.example", email: "Hello" })).status).toBe(409);
-    expect((await post("take-over")).status).toBe(303);
+    const takeover = await post("take-over", {}, "application/json");
+    expect(takeover.status).toBe(200);
+    expect(takeover.headers.get("cache-control")).toBe("no-store");
+    expect(await takeover.json()).toEqual({ done: "You have taken the case over. The agent sends nothing on it until you return or close it." });
     expect(caseNow().control).toBe("taken_over");
 
     const leaking = await post("send", { to: "checks@cedar-references.example", email: "She lives at Flat 2, 19 Ash Grove." });
     expect(leaking.status).toBe(409);
-    expect(await leaking.text()).toContain("Not sent: the address is not confirmed, and the email gives Maya Ellis&#39;s address");
+    expect(await leaking.text()).toContain("Not sent: the address is not confirmed, and the email gives Maya Ellis's address");
 
     const sent = await post("send", { to: "checks@cedar-references.example", email: "Hello,\n\nWe cannot help with references.\n\nHarbour Lane Lettings" });
     expect(sent.status).toBe(303);
@@ -288,19 +318,25 @@ describe("agent", () => {
       .insert(messages)
       .values({ id: held.id, threadId: held.thread_id, fromEmail: held.from.email, subject: held.subject, date: held.date, raw: held, storedAt: "x", status: "awaiting_operator" })
       .run();
-    const resolve = (answer: string) =>
+    const resolve = (answer: string, accept = "text/html") =>
       fetch(`${agent!.url}/mail/msg_held/resolve`, {
         method: "POST",
         redirect: "manual",
-        headers: { authorization: `Basic ${btoa(`op:${env.CABINET_PASSWORD}`)}`, origin: agent!.url },
+        headers: { authorization: `Basic ${btoa(`op:${env.CABINET_PASSWORD}`)}`, origin: agent!.url, accept },
         body: new URLSearchParams({ answer }),
       });
 
+    const endpoint = `${agent.url}/api/mail/msg_held`;
+    expect((await fetch(endpoint)).status).toBe(401);
+    const snapshot = await fetch(endpoint, { headers: { authorization: `Basic ${btoa(`op:${env.CABINET_PASSWORD}`)}` } });
+    expect(await snapshot.json()).toMatchObject({ status: "awaiting_operator", needsYou: 1, messageId: held.id });
     expect((await resolve("7")).status).toBe(409);
     const resolved = await resolve("none");
     expect(resolved.status).toBe(303);
     expect(agent.store.db.select({ status: messages.status }).from(messages).get()?.status).toBe("done");
-    expect((await resolve("none")).status).toBe(409);
+    const duplicate = await resolve("none", "application/json");
+    expect(duplicate.status).toBe(409);
+    expect(await duplicate.json()).toEqual({ refused: "This email has already been resolved." });
   });
 
   test("stops and frees its port when the server rejects the key", async () => {

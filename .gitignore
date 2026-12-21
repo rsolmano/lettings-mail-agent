@@ -1,4 +1,5 @@
 node_modules/
+/cabinet/dist/
 data/
 .env
 .env.*

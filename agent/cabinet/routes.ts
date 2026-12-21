@@ -1,39 +1,67 @@
 import type { BunRequest } from "bun";
-import { eq } from "drizzle-orm";
+import { count, eq, ne } from "drizzle-orm";
 import type { ContactBook } from "../cases/contacts.ts";
-import type { Store } from "../store/db.ts";
-import { cases } from "../store/schema.ts";
 import { estimatedNow } from "../clock.ts";
-import { choicesFor, closeByOperator, recipientsFor, resolveHeld, returnCase, sendAsOperator, takeOver } from "./actions.ts";
+import type { Store } from "../store/db.ts";
+import { cases, messages } from "../store/schema.ts";
+import { type ActionResult, choicesFor, closeByOperator, recipientsFor, resolveHeld, returnCase, sendAsOperator, takeOver } from "./actions.ts";
 import { fromThisSite, withPassword } from "./auth.ts";
-import { type CasePageExtras, casePage, heldMailPage } from "./case-page.ts";
-import { type CaseContext, caseView, heldMailView } from "./case-view.ts";
-import { cabinetPage } from "./page.ts";
+import { type CaseContext, type CaseView, caseView, heldMailView } from "./case-view.ts";
+import { ASSETS_PATH, builtCabinet } from "./static.ts";
 import { cabinetView } from "./view.ts";
+
+export interface CaseDetail extends CaseView {
+  choices: NonNullable<ReturnType<typeof choicesFor>>;
+  recipients: ReturnType<typeof recipientsFor>;
+  needsYou: number;
+}
+
+function needsYou(store: Store) {
+  const held = store.db.select({ n: count() }).from(messages).where(eq(messages.status, "awaiting_operator")).get()!;
+  const stopped = store.db.select({ n: count() }).from(cases).where(ne(cases.control, "agent")).get()!;
+  return held.n + stopped.n;
+}
+
+function json(data: unknown, status = 200) {
+  return Response.json(data, { status, headers: { "cache-control": "no-store" } });
+}
 
 export interface CabinetDeps {
   store: Store;
   contacts: ContactBook;
   password: string;
+  dist: string;
   showEstimatedTime?: boolean;
   onDecided?: () => void;
   onQueued?: () => void;
   onResolved?: () => void;
 }
 
-export function cabinetRoutes({ store, contacts, password, showEstimatedTime = false, onDecided = () => {}, onQueued = () => {}, onResolved = () => {} }: CabinetDeps) {
-  const estimate = () => (showEstimatedTime ? estimatedNow(store, new Date()) : null);
-  const showCase = async (id: number, extras: Omit<CasePageExtras, "choices" | "recipients"> = {}, status = 200) => {
+export function cabinetRoutes({ store, contacts, password, dist, showEstimatedTime = false, onDecided = () => {}, onQueued = () => {}, onResolved = () => {} }: CabinetDeps) {
+  const estimate = () => showEstimatedTime ? estimatedNow(store, new Date()) : null;
+  const showCase = async (id: number) => {
+    if (!Number.isSafeInteger(id)) return notFound();
     const context = await caseContext(store, contacts, id);
     const view = caseView(store, id, context, estimate());
     if (!view) return notFound();
-    return html(casePage(view, { ...extras, choices: choicesFor(store, id, context), recipients: recipientsFor(store, id, context) }), status);
+    return json({
+      ...view,
+      choices: choicesFor(store, id, context)!,
+      recipients: view.control === "taken_over" ? recipientsFor(store, id, context) : [],
+      needsYou: needsYou(store),
+    } satisfies CaseDetail);
   };
   const people = () => contacts.peopleWithPersonalData().catch(() => null);
+  const app = builtCabinet(dist);
   return {
-    "/": withPassword(password, () => html(cabinetPage(cabinetView(store, estimate())))),
+    "/": withPassword(password, app.page),
+    [`${ASSETS_PATH}:file`]: withPassword(password, app.asset),
+    "/api/cabinet": withPassword(password, async () => json(await cabinetView(store, contacts, estimate()))),
+    "/api/cases/:id": {
+      GET: withPassword(password, (req: BunRequest<"/api/cases/:id">) => showCase(Number(req.params.id))),
+    },
     "/cases/:id": {
-      GET: withPassword(password, (req: BunRequest<"/cases/:id">) => showCase(Number(req.params.id), { notice: noticeIn(req) })),
+      GET: withPassword(password, (req: BunRequest<"/cases/:id">) => caseOf(store, Number(req.params.id)) ? app.page() : notFound()),
     },
     "/cases/:id/return": {
       POST: withPassword(password, async (req: BunRequest<"/cases/:id/return">) => {
@@ -42,25 +70,22 @@ export function cabinetRoutes({ store, contacts, password, showEstimatedTime = f
         const form = await req.formData();
         const draft = { action: field(form, "action"), text: field(form, "text") };
         const result = returnCase(store, id, { ...draft, urgency: field(form, "urgency") }, await caseContext(store, contacts, id));
-        if ("refused" in result) return showCase(id, { refused: result.refused, draft }, 409);
-        onDecided();
-        return seeCase(id, result.done);
+        if ("done" in result) onDecided();
+        return actionResponse(req, `/cases/${id}`, result);
       }),
     },
     "/cases/:id/take-over": {
       POST: withPassword(password, (req: BunRequest<"/cases/:id/take-over">) => {
         if (!fromThisSite(req)) return forbidden();
         const id = Number(req.params.id);
-        const result = takeOver(store, id);
-        return "refused" in result ? showCase(id, { refused: result.refused }, 409) : seeCase(id, result.done);
+        return actionResponse(req, `/cases/${id}`, takeOver(store, id));
       }),
     },
     "/cases/:id/close": {
       POST: withPassword(password, (req: BunRequest<"/cases/:id/close">) => {
         if (!fromThisSite(req)) return forbidden();
         const id = Number(req.params.id);
-        const result = closeByOperator(store, id);
-        return "refused" in result ? showCase(id, { refused: result.refused }, 409) : seeCase(id, result.done);
+        return actionResponse(req, `/cases/${id}`, closeByOperator(store, id));
       }),
     },
     "/cases/:id/send": {
@@ -70,15 +95,20 @@ export function cabinetRoutes({ store, contacts, password, showEstimatedTime = f
         const form = await req.formData();
         const draft = { to: field(form, "to"), email: field(form, "email") };
         const result = sendAsOperator(store, id, { to: draft.to, text: draft.email }, await caseContext(store, contacts, id), await people());
-        if ("refused" in result) return showCase(id, { refused: result.refused, draft }, 409);
-        onQueued();
-        return seeCase(id, result.done);
+        if ("done" in result) onQueued();
+        return actionResponse(req, `/cases/${id}`, result);
       }),
     },
     "/mail/:id": {
       GET: withPassword(password, (req: BunRequest<"/mail/:id">) => {
+        const exists = store.db.select({ id: messages.id }).from(messages).where(eq(messages.id, req.params.id)).get();
+        return exists ? app.page() : notFound();
+      }),
+    },
+    "/api/mail/:id": {
+      GET: withPassword(password, (req: BunRequest<"/api/mail/:id">) => {
         const view = heldMailView(store, req.params.id);
-        return view ? html(heldMailPage(view, noticeIn(req))) : notFound();
+        return view ? json({ ...view, needsYou: needsYou(store) }) : notFound();
       }),
     },
     "/mail/:id/resolve": {
@@ -88,9 +118,8 @@ export function cabinetRoutes({ store, contacts, password, showEstimatedTime = f
         if (!view) return notFound();
         const answer = field(await req.formData(), "answer");
         const result = resolveHeld(store, view.messageId, answer, view.candidates.map((kase) => kase.id));
-        if ("refused" in result) return html(heldMailPage(view, result.refused), 409);
-        onResolved();
-        return see(`/mail/${encodeURIComponent(view.messageId)}`, result.done);
+        if ("done" in result) onResolved();
+        return actionResponse(req, `/mail/${encodeURIComponent(view.messageId)}`, result);
       }),
     },
   };
@@ -121,8 +150,9 @@ function field(form: FormData, name: string): string {
   return typeof value === "string" ? value : "";
 }
 
-function seeCase(id: number, notice: string): Response {
-  return see(`/cases/${id}`, notice);
+function actionResponse(req: Request, path: string, result: ActionResult): Response {
+  if ("refused" in result) return json(result, 409);
+  return req.headers.get("accept") === "application/json" ? json(result) : see(path, result.done);
 }
 
 function see(path: string, notice: string): Response {
@@ -131,14 +161,6 @@ function see(path: string, notice: string): Response {
 
 function forbidden(): Response {
   return new Response("Forms are accepted only from the cabinet itself", { status: 403 });
-}
-
-function noticeIn(req: Request): string | null {
-  return new URL(req.url).searchParams.get("notice");
-}
-
-export function html(body: string, status = 200): Response {
-  return new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8" } });
 }
 
 function notFound(): Response {

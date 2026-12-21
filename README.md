@@ -9,18 +9,16 @@ You’ll need [Bun](https://bun.sh) 1.4 or later.
 ```sh
 bun install
 cp .env.example .env
-bun run sim
+bun run start:sim
 ```
 
 The simulator starts paused. Open its [control page](http://127.0.0.1:4010/_sim/) to see the mailbox, the clock, and the simulated correspondents. It works without an OpenRouter key. To run the agent through a full case, add your own `OPENROUTER_API_KEY` to `.env` **before starting the simulator**. Model calls are billed by OpenRouter.
 
-In a second terminal, start the agent:
+`start:sim` builds the React cabinet and starts both processes with a fresh in-memory agent database. Set `SIM_AGENT_DB` to persist a local run. For a separately running mailbox server, use `bun run start` with your connection settings in `.env`.
 
-```sh
-bun run agent
-```
+You can also run the parts separately: `bun run sim`, `bun run cabinet:build`, then `bun run agent` in another terminal. `bun run cabinet:watch` rebuilds on edits; reload the page to see changes.
 
-Open the [operator cabinet](http://127.0.0.1:4020/) and sign in with any username and the `CABINET_PASSWORD` in `.env`. The agent registers its webhook at startup. The sample credentials are for local use only.
+Open the [operator cabinet](http://127.0.0.1:4020/) and sign in with any username and the `CABINET_PASSWORD` in `.env`. The agent registers its webhook at startup. The sample credentials are for local use only. The list refreshes every five seconds; detail pages refresh manually or after a successful action to protect drafts. Red deadlines are overdue by the last observed server time. Amber indicates that only the display estimate has reached the deadline (`CLOCK_ESTIMATE=off` disables the estimate).
 
 ## Try the simulator
 
@@ -34,7 +32,7 @@ bun run sim:ctl status       # clock, webhook, and correspondents
 bun run sim:ctl checks       # outcomes the simulator can verify from email
 ```
 
-For a key-free look at the simulator on its own, run `bun run sim:ctl advance 5` from a fresh, paused run to receive the tenant’s first email. Use the control page to send mail as any contact or to drop, duplicate, or reorder a webhook. To replay, stop the agent, run `bun run sim:ctl reset`, and restart it with a fresh database (`AGENT_DB=:memory: bun run agent` is handy for demos).
+For a key-free look at the simulator on its own, run `bun run sim:ctl advance 5` from a fresh, paused run to receive the tenant’s first email. Use the control page to send mail as any contact or to drop, duplicate, or reorder a webhook. To replay with the default in-memory setup, stop `start:sim` and run it again. If running the parts separately, stop the agent, run `bun run sim:ctl reset`, and restart it with a fresh database.
 
 ## Checks
 
@@ -47,4 +45,4 @@ Tests use local fixtures and don’t need an API key. See [Architecture](archite
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE). The cabinet includes [shadcn/ui components under their MIT license](cabinet/components/ui/LICENSE.md).

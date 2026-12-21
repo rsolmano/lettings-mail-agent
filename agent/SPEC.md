@@ -80,7 +80,16 @@ only. A wait normally sends one reminder at half its window and goes to the oper
 window. Apply new mail before timers, and expire rather than remind when observed time jumps past
 both deadlines. A handover caused by silence does not send an unsolicited update.
 
+The agent serves the built [cabinet](../cabinet/SPEC.md) from `CABINET_DIST` (default `cabinet/dist`).
+Missing builds return 503 for pages without stopping the webhook. The password protects the app,
+assets, snapshots (`/api/cabinet`, `/api/cases/:id`, `/api/mail/:id`) and actions. The agent rechecks
+choices, recipients and possible cases at submission. A successful app post returns a JSON notice;
+a refusal returns 409 with the reason. Plain posts redirect on success.
+
 The cabinet displays the next reply, reminder or handover due and shows the case's mail and steps.
+The queue orders equal urgencies by next deadline. Reminder emails do not restart a wait. The
+original request identifies the recipient; a missing contact lookup hides the spending limit
+without hiding the case. Deadlines come from the same timer rules the worker uses.
 The case view does not auto-refresh, so it does not erase a partially written response. It accepts
 same-origin form posts behind the cabinet password; webhooks use their own authentication.
 

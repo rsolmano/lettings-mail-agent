@@ -1,32 +1,13 @@
 import { eq } from "drizzle-orm";
-import { type CaseLetter, currentWait, type DueKind, nextDue, type OwedReply, repliesOwed, type Wait, windowHours } from "../cases/timers.ts";
+import { type CaseLetter, currentWait, nextDue, repliesOwed, type Wait, windowHours } from "../cases/timers.ts";
 import type { Store } from "../store/db.ts";
 import { caseMessages, type cases, messages } from "../store/schema.ts";
 
-export interface NamedWait extends Wait {
-  name: string;
-}
-
-export interface NamedOwedReply extends OwedReply {
-  name: string;
-}
-
-export interface NextDue {
-  kind: DueKind;
-  at: Date;
-  who: string;
-}
-
-export interface CaseDue {
-  wait: NamedWait | null;
-  owed: NamedOwedReply[];
-  next: NextDue | null;
-  windowHours: number;
-}
+export type CaseDue = ReturnType<typeof caseDue>;
 
 type CaseRow = typeof cases.$inferSelect;
 
-export function caseDue(store: Store, kase: CaseRow, landlordName: string | null = null): CaseDue {
+export function caseDue(store: Store, kase: CaseRow, landlordName: string | null = null) {
   const mail = store.db
     .select({ raw: messages.raw, direction: messages.direction, asks: caseMessages.asks })
     .from(caseMessages)
@@ -47,12 +28,23 @@ export function caseDue(store: Store, kase: CaseRow, landlordName: string | null
   const wait = found ? { ...found, name: awaitedName(kase, found.party, landlordName) } : null;
   const next = nextDue(owed, wait);
   const who = !next ? "" : next.kind === "reply" ? (owed.find((reply) => reply.from === next.who)?.name ?? next.who) : wait!.name;
-  return { wait, owed, next: next ? { ...next, who } : null, windowHours: windowHours(kase.urgency) };
+  return {
+    wait: wait && {
+      ...wait,
+      since: wait.since.toISOString(),
+      remindAt: wait.remindAt.toISOString(),
+      handOverAt: wait.handOverAt.toISOString(),
+      remindedAt: wait.remindedAt?.toISOString() ?? null,
+    },
+    owed: owed.map((reply) => ({ ...reply, date: reply.date.toISOString(), dueAt: reply.dueAt.toISOString() })),
+    next: next && { ...next, who, at: next.at.toISOString() },
+    windowHours: windowHours(kase.urgency),
+  };
 }
 
 export function compareDue(a: CaseDue, b: CaseDue): number {
   if (!a.next || !b.next) return (a.next ? 0 : 1) - (b.next ? 0 : 1);
-  return a.next.at.getTime() - b.next.at.getTime();
+  return a.next.at.localeCompare(b.next.at);
 }
 
 function awaitedName(kase: CaseRow, party: Wait["party"], landlordName: string | null): string {

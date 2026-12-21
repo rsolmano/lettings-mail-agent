@@ -28,7 +28,7 @@ export async function startAgent(config: Config, { syncIntervalMs = SYNC_INTERVA
   const triage = new Triage(contacts, models, store, RETRY_AFTER_MS, () => steps.trigger());
   const inbox = new InboxSync(api, store, () => triage.trigger());
   const webhook = new Webhook(() => void inbox.trigger());
-  const server = startServer(config, webhook, cabinetRoutes({ store, contacts, password: config.cabinetPassword, showEstimatedTime: config.showEstimatedTime, onDecided: () => steps.trigger(), onQueued: () => void outbox.trigger(), onResolved: () => triage.trigger() }));
+  const server = startServer(config, webhook, cabinetRoutes({ store, contacts, password: config.cabinetPassword, showEstimatedTime: config.showEstimatedTime, dist: config.cabinetDist, onDecided: () => steps.trigger(), onQueued: () => void outbox.trigger(), onResolved: () => triage.trigger() }));
   console.log(`agent: listening on http://127.0.0.1:${server.port}`);
 
   const stop = async () => {

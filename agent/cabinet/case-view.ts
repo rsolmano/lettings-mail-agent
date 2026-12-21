@@ -18,7 +18,7 @@ export interface Letter {
   type: "letter";
   direction: "inbound" | "outbound" | "pending";
   messageId: string | null;
-  date: string;
+  date: string | null;
   from: string;
   to: string;
   thread: number | null;
@@ -29,6 +29,7 @@ export interface Letter {
 
 export interface HistoryLine {
   type: "history";
+  important: boolean;
   date: string | null;
   text: string;
 }
@@ -69,7 +70,7 @@ type EventRow = typeof events.$inferSelect;
 export function caseView(store: Store, id: number, context: CaseContext | null, estimatedTime: Date | null = null): CaseView | null {
   const kase = store.db.select().from(cases).where(eq(cases.id, id)).get();
   if (!kase) return null;
-  const stop = latestStop(store, id);
+  const stop = kase.control === "agent" ? undefined : latestStop(store, id);
   const timeline = timelineOf(store, kase, stop);
   return {
     serverTime: serverNow(store),
@@ -180,7 +181,7 @@ function timelineOf(store: Store, kase: CaseRow, stop: EventRow | undefined): Ti
         type: "letter" as const,
         direction: "pending" as const,
         messageId: null,
-        date: row.simQueuedAt ?? row.queuedAt,
+        date: row.simQueuedAt,
         from: "agency",
         to: row.toName ?? row.toEmail,
         thread: null,
@@ -191,7 +192,8 @@ function timelineOf(store: Store, kase: CaseRow, stop: EventRow | undefined): Ti
     })),
     ...history.flatMap((row) => {
       const text = describe(row);
-      return text ? [{ at: row.at, entry: { type: "history" as const, date: row.simAt, text } }] : [];
+      const important = ["case.handed_over", "case.taken_over", "case.failed", "case.step_failed", "mail.send_failed", "guard.blocked", "operator.refused"].includes(row.type);
+      return text ? [{ at: row.at, entry: { type: "history" as const, date: row.simAt, text, important } }] : [];
     }),
   ];
   return entries.sort((a, b) => a.at.localeCompare(b.at)).map(({ entry }) => entry);
@@ -208,7 +210,7 @@ function describe(row: EventRow): string | null {
     case "case.step": {
       const emails = (data.emails as { purpose: string; to: string }[] | undefined) ?? [];
       const planned = emails.map((email) => `${label(email.purpose)} to ${email.to}`).join(", ");
-      return `step: ${why} → ${String(data.stage ?? "").replaceAll("_", " ")}${planned ? `; emails: ${planned}` : ""}`;
+      return `${why || "Case updated"}${planned ? `. Queued: ${planned}` : ""}`;
     }
     case "case.handed_over":
       return `handed to a person: ${why}`;
@@ -221,7 +223,7 @@ function describe(row: EventRow): string | null {
     case "case.reopened":
       return "reopened";
     case "case.mail_while_with_a_person":
-      return "with a person: mail attached, nothing sent";
+      return "mail added while with an operator. No reply sent.";
     case "case.step_failed":
     case "case.failed":
       return `the agent could not move it (attempt ${data.attempts}): ${why}`;
@@ -237,6 +239,9 @@ function describe(row: EventRow): string | null {
 }
 
 export function label(code: string): string {
+  if (code === "ack_emergency") return "emergency acknowledgement";
+  if (code === "ack_handover") return "hand-over acknowledgement";
+  if (code === "ask_quote") return "quote request";
   return code.replaceAll("_", " ");
 }
 
@@ -245,6 +250,24 @@ export interface HeldCandidate {
   title: string;
   who: string;
   stage: CaseStage;
+  urgency: Urgency;
+  quote: number | null;
+  latest: { date: string; route: string; text: string } | null;
+}
+
+function latestEmail(store: Store, caseId: number): HeldCandidate["latest"] {
+  const row = store.db
+    .select({ raw: messages.raw, direction: messages.direction })
+    .from(caseMessages)
+    .innerJoin(messages, eq(caseMessages.messageId, messages.id))
+    .where(eq(caseMessages.caseId, caseId))
+    .orderBy(desc(messages.date), desc(messages.storedAt))
+    .limit(1)
+    .get();
+  if (!row) return null;
+  const { raw, direction } = row;
+  const route = direction === "outbound" ? `To ${raw.to.map((to) => to.name ?? to.email).join(", ")}` : `From ${raw.from.name ?? raw.from.email}`;
+  return { date: raw.date, route, text: withoutQuotedOriginal(raw.text) };
 }
 
 export interface HeldMailView {
@@ -258,7 +281,6 @@ export interface HeldMailView {
   subject: string;
   text: string;
   why: string | null;
-  items: Pick<UnderstoodItem, "case_id" | "kind" | "title" | "event" | "why">[];
   candidates: HeldCandidate[];
 }
 
@@ -283,7 +305,15 @@ export function heldMailView(store: Store, messageId: string): HeldMailView | nu
           .where(inArray(cases.id, ids))
           .orderBy(asc(cases.id))
           .all()
-          .map((kase) => ({ id: kase.id, title: kase.title, who: kase.requesterName ?? kase.requesterEmail, stage: kase.stage }));
+          .map((kase) => ({
+            id: kase.id,
+            title: kase.title,
+            who: kase.requesterName ?? kase.requesterEmail,
+            stage: kase.stage,
+            urgency: kase.urgency,
+            quote: kase.facts.quote?.amount ?? null,
+            latest: latestEmail(store, kase.id),
+          }));
   const raw = row.raw;
   return {
     serverTime: serverNow(store),
@@ -296,7 +326,6 @@ export function heldMailView(store: Store, messageId: string): HeldMailView | nu
     subject: raw.subject,
     text: raw.text,
     why: unsure?.why ?? null,
-    items: items.map(({ case_id, kind, title, event, why }) => ({ case_id, kind, title, event, why })),
     candidates,
   };
 }

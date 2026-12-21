@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "target": "ESNext",
+    "jsx": "react-jsx",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "lib": ["ESNext", "DOM"],
@@ -13,5 +14,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["contract", "simulator", "agent", "drizzle.config.ts"]
+  "include": ["contract", "simulator", "agent", "cabinet", "scripts", "drizzle.config.ts"]
 }

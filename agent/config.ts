@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 export interface Config {
   baseUrl: string;
   apiKey: string;
@@ -6,6 +8,7 @@ export interface Config {
   cabinetPassword: string;
   databasePath: string;
   showEstimatedTime: boolean;
+  cabinetDist: string;
 }
 
 export class ConfigError extends Error {}
@@ -13,6 +16,7 @@ export class ConfigError extends Error {}
 const DEFAULT_PORT = 4020;
 const DEFAULT_DATABASE_PATH = "data/agent.sqlite";
 const CLOCK_ESTIMATE_SETTINGS = ["show", "off"] as const;
+export const DEFAULT_CABINET_DIST = join(import.meta.dir, "..", "cabinet", "dist");
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   const missing: string[] = [];
@@ -38,6 +42,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     cabinetPassword,
     databasePath: env.AGENT_DB?.trim() || DEFAULT_DATABASE_PATH,
     showEstimatedTime: clockEstimate(env.CLOCK_ESTIMATE) === "show",
+    cabinetDist: env.CABINET_DIST?.trim() || DEFAULT_CABINET_DIST,
   };
 }
 
