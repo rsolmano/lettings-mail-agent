@@ -39,13 +39,19 @@ state after process exit.
   recognise a follow-up in a new thread. The original message is stored, while quoted history is
   trimmed in model input. One email can attach to multiple cases.
 - The model extracts facts and classifies the event; assessment sets urgency and whether a person
-  is needed. An emergency is sticky unless the operator changes it. Uncertain attachment goes to a
+  is needed. The assessment's reason is stored as plain words with its confidence and any
+  alternative the model gave a real chance, so the operator can read it at a glance. An emergency
+  is sticky unless the operator changes it. Uncertain attachment goes to a
   held-mail queue without touching a case. The operator's selection constrains the next interpretation.
 - Triage handles one sender in order but can process several senders concurrently. This avoids
   opening two cases for the same issue merely because two emails from one person arrived together.
 - The transition table chooses the next stage, which person to ask, what to say, and when to hand
   over. Case stage, operator control, and work status are separate: taking over does not erase what
   the case is waiting for. A case step records its reason alongside the resulting state.
+- A requester writing to a closed case is answered from the case and the case stays closed: after
+  a reply nothing is awaited, so an open stage would never move on. The agent's reading of the email
+  decides whether to reopen: an email that changes what the agency must do, a first emergency or a
+  matter for a person reopens the case and hands it to the operator.
 - A repair needs the actual symptoms and access, not a restatement of the fault. Clarification can
   go from the contractor to the requester or from the landlord to the contractor; the case keeps
   the previous stage to resume from.

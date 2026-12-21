@@ -42,8 +42,10 @@ a handover and a reply owed to someone.
 
 ## Operator actions
 
-Cases show facts, deadlines, emails and steps in order. Hiding routine steps keeps handovers and failures
-visible. Link to the first email since the last handover or takeover. A decision starts unselected,
+Cases show facts, deadlines, then emails and steps newest first, so the latest exchange is read without
+scrolling. Hiding routine steps keeps handovers and failures visible. Link to the newest email since the
+last handover or takeover. The stop banner gives only the hand-over reason; the assessment's urgency
+reasoning stays on the urgency badge and in the timeline. A decision starts unselected,
 explains unavailable choices and requires instructions for reply and close. On takeover an operator can
 write to the case's people, return the case or close it.
 
