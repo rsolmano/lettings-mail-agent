@@ -15,7 +15,7 @@ export function CaseActions({ view }: { view: CaseDetail }) {
   if (view.control === "agent" && view.stage === "closed") {
     return (
       <Panel title="Closed">
-        <p>New mail about this case will reopen it with the agent.</p>
+        <p>The agent answers new mail about this case and reopens it for you if something needs doing.</p>
       </Panel>
     );
   }

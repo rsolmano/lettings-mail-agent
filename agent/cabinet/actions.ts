@@ -136,7 +136,7 @@ export function closeByOperator(store: Store, caseId: number): ActionResult {
       .where(eq(cases.id, caseId))
       .run();
     tx.insert(events).values(entry({ type: "case.closed", caseId, why: "closed by the operator" })).run();
-    return { done: "Case closed. New mail about it will reopen it with the agent." };
+    return { done: "Case closed. The agent answers new mail about it and reopens it for you if something needs doing." };
   });
 }
 

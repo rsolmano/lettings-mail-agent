@@ -325,17 +325,35 @@ describe("transition table: strangers and permissions", () => {
     }
   });
 
-  test("a closed emergency that was already handed over once reopens in conversation, not with a second hand-over", () => {
+  test("a closed emergency that was already handed over once is answered and stays closed, without a second hand-over", () => {
     const booked = { ...quoted, emergencyHandedOver: true, booking: { slot: "within the hour", messageId: "msg_booked" } };
     const details = mail("details_given", maya.email, { assessedUrgency: "emergency", text: "It seems to come from the flat above. I'm at home all day." });
     const step = transition(repairCase("closed", booked, { urgency: "emergency" }), details, context);
-    expect(step).toMatchObject({ stage: "open", control: "agent", handover: null });
+    expect(step).toMatchObject({ stage: "closed", control: "agent", handover: null });
     expect(purposes(step)).toEqual([`reply → ${maya.email}`]);
   });
 
-  test("the requester writing about a closed case reopens it in conversation", () => {
-    const step = transition(repairCase("closed", quoted), mail("talk", maya.email), context);
-    expect(step.stage).toBe("open");
+  test("the requester asking about a closed case is answered from it, and the case stays closed", () => {
+    for (const event of ["talk", "details_given"] as const) {
+      const step = transition(repairCase("closed", quoted), mail(event, maya.email), context);
+      expect(step).toMatchObject({ stage: "closed", control: "agent", handover: null });
+      expect(purposes(step)).toEqual([`reply → ${maya.email}`]);
+    }
+  });
+
+  test("the requester changing what the agency must do on a closed case reopens it for a person", () => {
+    const step = transition(repairCase("closed", quoted), mail("off_script", maya.email, { text: "The plumber never came." }), context);
+    expect(step).toMatchObject({
+      stage: "open",
+      control: "handed_over",
+      handover: "the email changes what the agency must do next, and no rule covers it",
+    });
+    expect(purposes(step)).toEqual([`ack_handover → ${maya.email}`]);
+  });
+
+  test("a case left open with the agent and nothing awaited closes once the requester's follow-up is answered", () => {
+    const step = transition(repairCase("open", quoted), mail("details_given", maya.email), context);
+    expect(step).toMatchObject({ stage: "closed", control: "agent", handover: null });
     expect(purposes(step)).toEqual([`reply → ${maya.email}`]);
   });
 });

@@ -79,6 +79,10 @@ export interface FlowTimer {
   about: string;
 }
 
+const OFF_SCRIPT = "the email changes what the agency must do next, and no rule covers it";
+
+const FOLLOW_UPS = new Set<MailEvent>(["talk", "details_given", "off_script"]);
+
 const AWAITED_ANSWER: Partial<Record<CaseStage, string>> = {
   need_details: "the request for details",
   need_quote: "the request for a quote",
@@ -150,13 +154,9 @@ class Flow {
     const { kase, mail } = this;
     const at = `${kase.stage} · ${mail.event}`;
     if (mail.event === "no_reply_needed") return this.step(`${at} · attach only`, kase.stage, []);
-    if (kase.stage === "closed") {
-      const fromRequester = this.isFrom(kase.requester.email);
-      if (fromRequester && (mail.event === "talk" || mail.event === "details_given")) {
-        if (mail.assessedUrgency === "emergency" && !kase.facts.emergencyHandedOver) return { ...this.emergency(`${at} · reopened`), stage: "open" };
-        if (mail.topic?.handOver) return { ...this.forAPerson(`${at} · reopened`, this.topicReason()), stage: "open" };
-        return this.step(`${at} · reopened by the requester`, "open", [this.email(this.requester(), "reply")]);
-      }
+    const fromRequester = this.isFrom(kase.requester.email);
+    if (kase.stage === "closed" || (kase.stage === "open" && fromRequester)) {
+      if (fromRequester && FOLLOW_UPS.has(mail.event)) return this.followUp(at);
       return this.noRow(at);
     }
     if (mail.assessedUrgency === "emergency" && !kase.facts.emergencyHandedOver) return this.emergency(at);
@@ -169,9 +169,7 @@ class Flow {
       }
       return this.step(`${at} · answer from the case`, kase.stage, [this.email(sender, "reply")]);
     }
-    if (mail.event === "off_script") {
-      return this.forAPerson(at, "the email changes what the agency must do next, and no rule covers it");
-    }
+    if (mail.event === "off_script") return this.forAPerson(at, OFF_SCRIPT);
     return this.stageRow(at) ?? this.noRow(at);
   }
 
@@ -274,6 +272,16 @@ class Flow {
         }
         return null;
     }
+  }
+
+  private followUp(at: string): Step {
+    const { kase, mail } = this;
+    const reopened = `${at} · reopened`;
+    if (mail.assessedUrgency === "emergency" && !kase.facts.emergencyHandedOver) return { ...this.emergency(reopened), stage: "open" };
+    if (mail.topic?.handOver) return { ...this.forAPerson(reopened, this.topicReason()), stage: "open" };
+    if (mail.event === "off_script") return { ...this.forAPerson(reopened, OFF_SCRIPT), stage: "open" };
+    const answered = kase.stage === "closed" ? "answered, the case stays closed" : "answered, nothing left to do, closed";
+    return this.step(`${at} · ${answered}`, "closed", [this.email(this.requester(), "reply")]);
   }
 
   private startRepair(at: string): Step {
