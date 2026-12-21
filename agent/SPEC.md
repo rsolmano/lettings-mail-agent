@@ -64,6 +64,7 @@ state after process exit.
 
 Model calls use the mailbox server's `/v1` routes. Chat completions use structured output and
 validate the response before use. Decisions return probabilities for narrow classification tasks.
+Which model serves each role, and the evidence for it, is in [model choice](llm/SPEC.md).
 A call records its purpose, model, usage and result even if the later case step fails. The SDK
 is not allowed to retry silently; the worker owns retries and records failures.
 

@@ -1,7 +1,7 @@
 export const DEFAULT_MODELS = {
   understand: "anthropic/claude-opus-5.5",
   assess: "typesafe/jev-1.16",
-  write: "anthropic/claude-opus-5.5",
+  write: "anthropic/claude-sonnet-5.5",
 } as const;
 
 export type ModelRole = keyof typeof DEFAULT_MODELS;
